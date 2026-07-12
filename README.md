@@ -20,3 +20,39 @@ Unfotunately, Microsoft shut down the servers for Project Spark in Aug 2016. If 
 
 ![Level2](https://github.com/billpottle/CloudShifters-Xbox/blob/master/Screen1.jpg)
 ![Weapons Guide](https://github.com/billpottle/CloudShifters-Xbox/blob/master/Weapons%20guide.jpg)
+
+## Open remake development
+
+This repository now also contains the beginning of a wholly new Cloud Shifters
+game built with open formats. The four Project Spark files are treated as source
+regions for one coherent campaign rather than four separate player-facing
+levels.
+
+The remake targets Godot 4.7 with GDScript and the Compatibility renderer so the
+same gameplay can ship as native desktop builds and a web/PWA build. Original
+Project Spark binaries and media remain under the ignored `external assets/`
+directory and are used only as preservation references.
+
+Generate the open source-data manifest:
+
+```sh
+python3 tools/project_spark_extract.py \
+  --archive "external assets/Project Spark.7z" \
+  --output game/data/source/source_manifest.json \
+  182738051.lvl 152759218.lvl 153744148.lvl 154329093.lvl
+```
+
+Run the extractor tests:
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+Run the Godot smoke test with a Godot 4.7 executable:
+
+```sh
+godot --headless --path game -- --smoke-test
+```
+
+See [docs/architecture.md](docs/architecture.md) for the unified-world and open
+content design.
