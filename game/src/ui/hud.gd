@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const STATUS_PANEL_SCRIPT := preload("res://src/ui/player_status_panel.gd")
+const MINIMAP_SCRIPT := preload("res://src/ui/minimap.gd")
 
 var status_panel: Control
 var objective_label: Label
@@ -10,6 +11,9 @@ var dialogue_panel: PanelContainer
 var dialogue_label: Label
 var toast_panel: PanelContainer
 var toast_label: Label
+var minimap: Control
+var bound_player: Node3D
+var bound_world: Node3D
 var message_serial := 0
 var toast_serial := 0
 
@@ -20,6 +24,7 @@ func _ready() -> void:
 	_build_dialogue_panel()
 	_build_interaction_prompt()
 	_build_toast()
+	_build_minimap()
 	_build_help_hint()
 	GameState.progression_changed.connect(_refresh_status)
 	GameState.quest_changed.connect(_update_quest)
@@ -114,6 +119,17 @@ func _build_toast() -> void:
 	toast_panel.visible = false
 
 
+func _build_minimap() -> void:
+	minimap = MINIMAP_SCRIPT.new()
+	minimap.name = "Minimap"
+	minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	minimap.offset_left = -240
+	minimap.offset_top = -268
+	minimap.offset_right = -18
+	minimap.offset_bottom = -38
+	add_child(minimap)
+
+
 func _build_help_hint() -> void:
 	var hint := Label.new()
 	hint.name = "StatsHelpHint"
@@ -130,14 +146,14 @@ func _build_help_hint() -> void:
 	add_child(hint)
 
 
-func set_world_state(_attacked: bool) -> void:
-	# World state is communicated through scenery and the objective counter.
-	pass
+func set_world_state(attacked: bool) -> void:
+	if is_instance_valid(minimap):
+		minimap.set_attacked(attacked)
 
 
-func set_region(_region_name: String) -> void:
-	# Region names no longer occupy permanent HUD space.
-	pass
+func set_region(region_name: String) -> void:
+	if is_instance_valid(minimap):
+		minimap.set_region(region_name)
 
 
 func _on_story_flag_changed(_flag_name: StringName, _value: bool) -> void:
@@ -145,10 +161,22 @@ func _on_story_flag_changed(_flag_name: StringName, _value: bool) -> void:
 
 
 func bind_player(player: Node) -> void:
+	bound_player = player
 	player.health_changed.connect(set_health)
 	player.interaction_target_changed.connect(set_interaction_prompt)
 	player.message_requested.connect(show_message)
+	_bind_minimap()
 	_refresh_status()
+
+
+func bind_world(world: Node3D) -> void:
+	bound_world = world
+	_bind_minimap()
+
+
+func _bind_minimap() -> void:
+	if is_instance_valid(minimap) and is_instance_valid(bound_player) and is_instance_valid(bound_world):
+		minimap.bind(bound_player, bound_world)
 
 
 func set_health(_current: int, _maximum: int) -> void:
@@ -273,6 +301,7 @@ func show_status(message: String) -> void:
 
 func hud_summary() -> Dictionary:
 	var snapshot: Dictionary = status_panel.status_snapshot() if is_instance_valid(status_panel) else {}
+	var map_snapshot: Dictionary = minimap.minimap_snapshot() if is_instance_valid(minimap) else {}
 	return {
 		"status_panel": is_instance_valid(status_panel),
 		"debug_overlay_removed": (
@@ -287,6 +316,10 @@ func hud_summary() -> Dictionary:
 		"max_health": int(snapshot.get("max_health", 0)),
 		"aura": int(snapshot.get("aura", 0)),
 		"max_aura": int(snapshot.get("max_aura", 0)),
+		"status_layered": bool(snapshot.get("layered", false)),
+		"minimap": bool(map_snapshot.get("ready", false)),
+		"minimap_region": str(map_snapshot.get("region", "")),
+		"minimap_target": str(map_snapshot.get("target", "")),
 	}
 
 

@@ -10,6 +10,7 @@ func _ready() -> void:
 	world.world_state_changed.connect(_on_world_state_changed)
 	world.message_requested.connect(hud.show_message)
 	world.region_changed.connect(_on_region_changed)
+	hud.bind_world(world)
 	hud.bind_player(player)
 	_on_world_state_changed(GameState.get_story_flag("glade_attacked"))
 	_on_region_changed(world.current_region_name)
@@ -72,6 +73,9 @@ func _run_smoke_test() -> void:
 	var camera_controls: Dictionary = player.camera_control_summary()
 	var camera_reset_key := _action_has_key(&"camera_reset", KEY_Q)
 	var terrain_surface_count := get_tree().get_nodes_in_group("terrain_surface").size()
+	var world_visual_count := get_tree().get_nodes_in_group("world_visual").size()
+	var visual_asset_count := int(ResourceLoader.exists("res://assets/textures/glade_path.png"))
+	visual_asset_count += int(ResourceLoader.exists("res://assets/textures/soft_cloud_sprite.png"))
 	var ground_hit := _terrain_probe(Vector3(0, 8, 10), Vector3(0, -4, 10))
 	var ridge_hit := _terrain_probe(Vector3(-78, 10, -137), Vector3(-78, -4, -137))
 	var hud_state: Dictionary = hud.hud_summary()
@@ -98,9 +102,14 @@ func _run_smoke_test() -> void:
 		),
 		"camera_reset_key": camera_reset_key,
 		"terrain_surface_count": terrain_surface_count,
+		"world_visual_count": world_visual_count,
+		"visual_asset_count": visual_asset_count,
 		"terrain_collision": not ground_hit.is_empty(),
 		"ridge_height": float(ridge_hit.get("position", Vector3.ZERO).y),
 		"status_panel": bool(hud_state.get("status_panel", false)),
+		"status_layered": bool(hud_state.get("status_layered", false)),
+		"minimap": bool(hud_state.get("minimap", false)),
+		"minimap_region": str(hud_state.get("minimap_region", "")),
 		"debug_overlay_removed": bool(hud_state.get("debug_overlay_removed", false)),
 		"level_thresholds_valid": level_thresholds_valid,
 		"audio_assets_loaded": bool(audio_state.get("all_assets_loaded", false)),
@@ -121,9 +130,14 @@ func _run_smoke_test() -> void:
 			and float(camera_controls.get("zoom_max", 0.0)) > float(camera_controls.get("zoom_min", 0.0))
 			and camera_reset_key
 			and terrain_surface_count >= 20
+			and world_visual_count >= 12
+			and visual_asset_count == 2
 			and not ground_hit.is_empty()
 			and float(ridge_hit.get("position", Vector3.ZERO).y) > 2.0
 			and bool(hud_state.get("status_panel", false))
+			and bool(hud_state.get("status_layered", false))
+			and bool(hud_state.get("minimap", false))
+			and str(hud_state.get("minimap_region", "")) == "Glade"
 			and bool(hud_state.get("debug_overlay_removed", false))
 			and int(hud_state.get("experience_target", 0)) > 0
 			and level_thresholds_valid

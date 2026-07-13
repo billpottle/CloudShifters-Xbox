@@ -11,6 +11,7 @@ const TIBERIUS_ENTRY := Vector3(260, 2.5, 72)
 const TIBERIUS_CHECKPOINT := Vector3(260, 2.5, 47)
 const PROP_FACTORY := preload("res://src/world/prop_factory.gd")
 const TERRAIN_FACTORY := preload("res://src/world/terrain_factory.gd")
+const WORLD_VISUAL_FACTORY := preload("res://src/world/world_visual_factory.gd")
 const QUEST_NPC_SCENE := preload("res://src/interaction/quest_npc.tscn")
 const ENEMY_SCENE := preload("res://src/combat/enemy.tscn")
 const GREGOR_SCENE := preload("res://src/combat/gregor.tscn")
@@ -55,11 +56,13 @@ var cypher: Node3D
 var village_invaders: Array[Node] = []
 var prop_factory = PROP_FACTORY.new()
 var terrain_factory = TERRAIN_FACTORY.new()
+var world_visual_factory = WORLD_VISUAL_FACTORY.new()
 var tiberius_region: Node3D
 var tiberius_portal: Node3D
 var tiberius_door: Node3D
 var tiberius: Node3D
 var world_environment: WorldEnvironment
+var sky_material: ProceduralSkyMaterial
 
 
 func _ready() -> void:
@@ -72,6 +75,7 @@ func _ready() -> void:
 	add_child(attacked_overlay)
 	recovered_layout = Node3D.new()
 	recovered_layout.name = "RecoveredAssemblyLayout"
+	recovered_layout.visible = false
 	add_child(recovered_layout)
 	_build_glade_base()
 	_build_recovered_assembly_layout()
@@ -130,32 +134,66 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 func _apply_story_state(attacked: bool) -> void:
 	attacked_overlay.visible = attacked
 	ground_material.albedo_color = (
-		Color(0.23, 0.32, 0.18) if attacked else Color(0.28, 0.56, 0.22)
+		Color(0.2, 0.27, 0.16) if attacked else Color(0.34, 0.58, 0.23)
 	)
 	world_state_changed.emit(attacked)
 
 
 func _build_environment() -> void:
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.22, 0.52, 0.82)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.65, 0.76, 0.9)
-	environment.ambient_light_energy = 0.75
+	sky_material = ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.055, 0.29, 0.58)
+	sky_material.sky_horizon_color = Color(0.64, 0.84, 0.94)
+	sky_material.ground_bottom_color = Color(0.16, 0.24, 0.27)
+	sky_material.ground_horizon_color = Color(0.62, 0.74, 0.72)
+	sky_material.sky_curve = 0.22
+	sky_material.ground_curve = 0.14
+	sky_material.sun_angle_max = 19.0
+	sky_material.sun_curve = 0.08
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.background_energy_multiplier = 0.82
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_color = Color(0.69, 0.78, 0.88)
+	environment.ambient_light_energy = 0.72
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	environment.tonemap_exposure = 1.02
+	environment.adjustment_enabled = true
+	environment.adjustment_brightness = 0.97
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 0.9
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.7, 0.82, 0.9)
+	environment.fog_light_energy = 0.55
+	environment.fog_density = 0.00085
+	environment.fog_sky_affect = 0.28
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
+	sun.light_color = Color(1.0, 0.91, 0.77)
+	sun.light_energy = 1.18
+	sun.light_angular_distance = 1.4
 	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 180.0
 	add_child(sun)
+
+	var sky_fill := DirectionalLight3D.new()
+	sky_fill.rotation_degrees = Vector3(-28.0, 144.0, 0.0)
+	sky_fill.light_color = Color(0.35, 0.55, 0.82)
+	sky_fill.light_energy = 0.16
+	sky_fill.shadow_enabled = false
+	add_child(sky_fill)
 
 
 func _build_glade_base() -> void:
 	ground_material = _material(
-		Color(0.62, 0.9, 0.5), "res://assets/textures/glade_grass.png", 0.075
+		Color(0.34, 0.58, 0.23), "res://assets/textures/glade_grass.png", 0.065
 	)
 	terrain_factory.create_heightfield(
 		base_region,
@@ -185,7 +223,7 @@ func _build_glade_base() -> void:
 		)
 
 	var path_material := _material(
-		Color(0.52, 0.34, 0.2), "res://assets/textures/tiberius_sand.png", 0.16
+		Color(0.78, 0.64, 0.48), "res://assets/textures/glade_path.png", 0.09
 	)
 	terrain_factory.create_path_ribbon(
 		base_region,
@@ -216,7 +254,9 @@ func _build_glade_base() -> void:
 
 	_create_box(base_region, "SchoolLeftGatehouse", Vector3(-7, 1.5, -31), Vector3(6, 3, 8), stone)
 	_create_box(base_region, "SchoolRightGatehouse", Vector3(7, 1.5, -31), Vector3(6, 3, 8), stone)
-	_create_box(base_region, "SchoolTower", Vector3(0, 6.0, -61), Vector3(8, 12, 7), stone)
+	prop_factory.create_school_tower(
+		base_region, "SchoolTower", _world_position(Vector3(0, 0, -61)), 1.0
+	)
 	terrain_factory.create_heightfield(
 		base_region,
 		"ForestRise",
@@ -236,7 +276,7 @@ func _build_glade_base() -> void:
 		)
 	for index in range(18):
 		var angle := float(index) * 1.83
-		var radius := 30.0 + float(index % 5) * 5.5
+		var radius := 48.0 if index == 0 else 30.0 + float(index % 5) * 5.5
 		prop_factory.create_tree(
 			base_region,
 			"GladeTree_%02d" % index,
@@ -250,10 +290,78 @@ func _build_glade_base() -> void:
 			_world_position(Vector3(-38 + (index * 13) % 76, 0, -32 + (index * 17) % 62)),
 			0.55 + float(index % 3) * 0.18
 		)
+	_build_glade_visual_layers()
 
 	_create_label(base_region, "GLADE", Vector3(0, 5.5, 9), Color(0.85, 1.0, 0.82))
 	_create_label(base_region, "SCHOOL", Vector3(0, 11.5, -34), Color(0.9, 0.94, 1.0))
 	_create_label(base_region, "FOREST", Vector3(24, 6.0, 8), Color(0.78, 0.94, 0.7))
+
+
+func _build_glade_visual_layers() -> void:
+	world_visual_factory.create_cloud_layer(
+		base_region,
+		"GladeSkyClouds",
+		[
+			[_world_position(Vector3(-72, 34, -66)), 1.65, 0.92],
+			[_world_position(Vector3(-24, 44, -118)), 2.05, 0.82],
+			[_world_position(Vector3(44, 31, -83)), 1.4, 0.88],
+			[_world_position(Vector3(79, 48, -142)), 2.25, 0.75],
+			[_world_position(Vector3(-92, 51, -168)), 2.35, 0.68],
+			[_world_position(Vector3(18, 58, -202)), 2.7, 0.62],
+			[_world_position(Vector3(96, 38, -33)), 1.75, 0.78],
+		],
+		Color(1.0, 0.96, 0.9, 0.92)
+	)
+	world_visual_factory.create_grass_field(
+		base_region,
+		"WestGladeMeadowGrass",
+		_world_position(Vector3(-39, 0.08, -58)),
+		Vector2(33 * WORLD_SPAN_SCALE, 92 * WORLD_SPAN_SCALE),
+		230,
+		7319,
+		Color(0.24, 0.53, 0.12)
+	)
+	world_visual_factory.create_grass_field(
+		base_region,
+		"EastGladeMeadowGrass",
+		_world_position(Vector3(39, 0.08, -58)),
+		Vector2(33 * WORLD_SPAN_SCALE, 92 * WORLD_SPAN_SCALE),
+		230,
+		9221,
+		Color(0.29, 0.6, 0.14)
+	)
+	var pond_center := _world_position(Vector3(-34, 0.16, -10))
+	world_visual_factory.create_water(
+		base_region,
+		"GladeReflectingPond",
+		pond_center,
+		Vector2(18 * WORLD_SPAN_SCALE, 13 * WORLD_SPAN_SCALE),
+		Color(0.025, 0.19, 0.3),
+		Color(0.11, 0.68, 0.66)
+	)
+	for index in range(18):
+		var angle := TAU * float(index) / 18.0
+		var shoreline := Vector3(
+			cos(angle) * 10.0 * WORLD_SPAN_SCALE,
+			0.0,
+			sin(angle) * 7.4 * WORLD_SPAN_SCALE
+		)
+		prop_factory.create_rock(
+			base_region,
+			"PondStone_%02d" % index,
+			pond_center + shoreline,
+			0.45 + float(index % 4) * 0.08
+		)
+	world_visual_factory.create_ambient_motes(
+		base_region,
+		"GladeFireflies",
+		_world_position(Vector3(0, 2.2, -32)),
+		Vector3(88, 2.6, 150),
+		115,
+		Color(0.92, 1.0, 0.48, 0.72),
+		0.22,
+		0.095
+	)
 
 
 func _build_recovered_assembly_layout() -> void:
@@ -357,10 +465,10 @@ func _build_gameplay_slice() -> void:
 
 func _build_school_region() -> void:
 	var path_material := _material(
-		Color(0.55, 0.38, 0.24), "res://assets/textures/tiberius_sand.png", 0.16
+		Color(0.76, 0.62, 0.46), "res://assets/textures/glade_path.png", 0.09
 	)
 	var campus_material := _material(
-		Color(0.54, 0.82, 0.42), "res://assets/textures/glade_grass.png", 0.085
+		Color(0.38, 0.64, 0.27), "res://assets/textures/glade_grass.png", 0.085
 	)
 	var school_material := _material(
 		Color(0.68, 0.76, 0.86), "res://assets/textures/castle_stone.png", 0.22
@@ -384,8 +492,12 @@ func _build_school_region() -> void:
 		campus_material,
 		0.8
 	)
-	_create_box(base_region, "SchoolWestWing", Vector3(-17, 3, -60), Vector3(8, 6, 24), school_material)
-	_create_box(base_region, "SchoolEastWing", Vector3(17, 3, -60), Vector3(8, 6, 24), school_material)
+	prop_factory.create_school_wing(
+		base_region, "SchoolWestWing", _world_position(Vector3(-17, 0, -60)), 1.0
+	)
+	prop_factory.create_school_wing(
+		base_region, "SchoolEastWing", _world_position(Vector3(17, 0, -60)), -1.0
+	)
 	_create_box(base_region, "GreenAwning", Vector3(0, 2.4, -43), Vector3(8, 0.35, 4), awning_material, false)
 	_create_label(base_region, "RAT BADGE", Vector3(0, 4.0, -43), Color(0.55, 1.0, 0.58))
 	for index in range(8):
@@ -410,6 +522,7 @@ func _build_school_region() -> void:
 			_world_position(Vector3(-18 + float((index * 7) % 36), 0, -47 - float((index * 11) % 28))),
 			0.9 + float(index % 3) * 0.2
 		)
+	_build_school_visual_layers()
 
 	var instructor = SCHOOL_INSTRUCTOR_SCENE.instantiate()
 	instructor.position = _world_position(Vector3(0, 0, -43))
@@ -434,15 +547,67 @@ func _build_school_region() -> void:
 	_build_final_school_challenge()
 
 
+func _build_school_visual_layers() -> void:
+	world_visual_factory.create_grass_field(
+		base_region,
+		"WestAcademyGrass",
+		_world_position(Vector3(-42, 0.1, -126)),
+		Vector2(22 * WORLD_SPAN_SCALE, 76 * WORLD_SPAN_SCALE),
+		180,
+		4403,
+		Color(0.21, 0.48, 0.11)
+	)
+	world_visual_factory.create_grass_field(
+		base_region,
+		"EastAcademyGrass",
+		_world_position(Vector3(42, 0.1, -126)),
+		Vector2(22 * WORLD_SPAN_SCALE, 76 * WORLD_SPAN_SCALE),
+		180,
+		5903,
+		Color(0.27, 0.56, 0.13)
+	)
+	var pool_center := _world_position(Vector3(28, 0.14, -87))
+	world_visual_factory.create_water(
+		base_region,
+		"AcademySkyPool",
+		pool_center,
+		Vector2(15 * WORLD_SPAN_SCALE, 10 * WORLD_SPAN_SCALE),
+		Color(0.04, 0.18, 0.36),
+		Color(0.22, 0.61, 0.82)
+	)
+	for index in range(12):
+		var angle := TAU * float(index) / 12.0
+		prop_factory.create_rock(
+			base_region,
+			"AcademyPoolStone_%02d" % index,
+			pool_center + Vector3(
+				cos(angle) * 8.4 * WORLD_SPAN_SCALE,
+				0.0,
+				sin(angle) * 5.8 * WORLD_SPAN_SCALE
+			),
+			0.42 + float(index % 3) * 0.1
+		)
+	world_visual_factory.create_ambient_motes(
+		base_region,
+		"AcademyMagicDust",
+		_world_position(Vector3(0, 3.2, -125)),
+		Vector3(112, 4.5, 155),
+		95,
+		Color(0.46, 0.86, 1.0, 0.54),
+		0.16,
+		0.085
+	)
+
+
 func _build_school_challenge_districts() -> void:
 	var grass := _material(
-		Color(0.48, 0.78, 0.36), "res://assets/textures/glade_grass.png", 0.09
+		Color(0.35, 0.6, 0.24), "res://assets/textures/glade_grass.png", 0.09
 	)
 	var stone := _material(
 		Color(0.62, 0.68, 0.78), "res://assets/textures/castle_stone.png", 0.22
 	)
 	var sand := _material(
-		Color(0.48, 0.38, 0.34), "res://assets/textures/tiberius_sand.png", 0.14
+		Color(0.7, 0.57, 0.44), "res://assets/textures/glade_path.png", 0.09
 	)
 	var cloud := _material(Color(0.76, 0.86, 0.96))
 	for ridge in [
@@ -452,6 +617,8 @@ func _build_school_challenge_districts() -> void:
 		["EastCampusRidgeB", Vector3(79, 0, -137), Vector2(17, 30), 3.8, 5.2],
 		["WestCampusRidgeC", Vector3(-68, 0, -192), Vector2(20, 26), 3.2, 5.9],
 		["EastCampusRidgeC", Vector3(68, 0, -192), Vector2(20, 26), 3.5, 6.6],
+		["WestAcademyBackRise", Vector3(-62, 0, -230), Vector2(29, 23), 7.8, 7.0],
+		["EastAcademyBackRise", Vector3(62, 0, -230), Vector2(29, 23), 7.4, 7.7],
 	]:
 		_create_mound(
 			base_region,
@@ -530,6 +697,40 @@ func _build_school_challenge_districts() -> void:
 			"FireCourtLamp_%02d" % index,
 			_world_position(Vector3(-20 + float(index) * 8, 0, -193)),
 			1.15
+		)
+	for index in range(12):
+		var corridor_side := -1.0 if index % 2 == 0 else 1.0
+		var corridor_z := -82.0 - float(index / 2) * 20.0
+		prop_factory.create_lamp(
+			base_region,
+			"AcademySpineLamp_%02d" % index,
+			_world_position(Vector3(corridor_side * 10.5, 0, corridor_z)),
+			1.08
+		)
+		prop_factory.create_tree(
+			base_region,
+			"AcademySpineTree_%02d" % index,
+			_world_position(Vector3(corridor_side * (19.0 + float(index % 3) * 3.0), 0, corridor_z - 7.0)),
+			0.72 + float(index % 4) * 0.08
+		)
+	for index in range(3):
+		prop_factory.create_dungeon_piece(
+			base_region,
+			"AcademyMilestoneArch_%02d" % index,
+			_world_position(Vector3(0, 0, -104.0 - float(index) * 42.0)),
+			2.35
+		)
+	for index in range(14):
+		var back_side := -1.0 if index % 2 == 0 else 1.0
+		prop_factory.create_tree(
+			base_region,
+			"AcademyBackTree_%02d" % index,
+			_world_position(Vector3(
+				back_side * (43.0 + float((index * 7) % 31)),
+				0,
+				-218.0 - float((index * 11) % 24)
+			)),
+			0.9 + float(index % 4) * 0.13
 		)
 	_create_label(base_region, "ACORN GROVE", Vector3(-34, 7, -48), Color(0.82, 1.0, 0.62))
 	_create_label(base_region, "CLOUD MAZE", Vector3(34, 7, -48), Color(0.76, 0.9, 1.0))
@@ -733,10 +934,10 @@ func _build_tiberius_region() -> void:
 	tiberius_region.name = "TiberiusTerritory"
 	add_child(tiberius_region)
 	var sand := _material(
-		Color(0.68, 0.68, 0.62), "res://assets/textures/tiberius_sand.png", 0.08
+		Color(0.58, 0.55, 0.5), "res://assets/textures/tiberius_sand.png", 0.19
 	)
 	var palace_stone := _material(
-		Color(0.48, 0.42, 0.58), "res://assets/textures/castle_stone.png", 0.2
+		Color(0.36, 0.3, 0.44), "res://assets/textures/castle_stone.png", 0.2
 	)
 	var void_material := _material(Color(0.16, 0.02, 0.2))
 	terrain_factory.create_heightfield(
@@ -754,6 +955,10 @@ func _build_tiberius_region() -> void:
 		["EastDuneNorth", Vector3(313, 0, 37), Vector2(15, 27), 3.0, 7.9],
 		["WestDuneSouth", Vector3(207, 0, -45), Vector2(14, 28), 3.2, 8.6],
 		["EastDuneSouth", Vector3(313, 0, -54), Vector2(14, 27), 2.8, 9.3],
+		["WestInnerDuneNorth", Vector3(235, 0, 31), Vector2(11, 22), 1.8, 10.1],
+		["EastInnerDuneNorth", Vector3(287, 0, 18), Vector2(10, 20), 1.6, 10.8],
+		["WestInnerDuneSouth", Vector3(232, 0, -35), Vector2(10, 23), 2.0, 11.5],
+		["EastInnerDuneSouth", Vector3(288, 0, -43), Vector2(11, 21), 1.9, 12.2],
 	]:
 		_create_mound(
 			tiberius_region,
@@ -780,6 +985,35 @@ func _build_tiberius_region() -> void:
 		Vector3(72, 18, 7),
 		palace_stone
 	)
+	for index in range(9):
+		_create_box(
+			tiberius_region,
+			"PalaceBackCrenel_%02d" % index,
+			Vector3(228 + float(index) * 8.0, 19.4, -112),
+			Vector3(3.6, 3.0, 7.2),
+			palace_stone
+		)
+	for side in [-1.0, 1.0]:
+		for index in range(7):
+			_create_box(
+				tiberius_region,
+				"PalaceSideCrenel_%s_%02d" % [side, index],
+				Vector3(260 + side * 35.0, 19.4, -106 + float(index) * 9.0),
+				Vector3(7.2, 3.0, 3.8),
+				palace_stone
+			)
+	for tower in [
+		["PalaceTowerNorthWest", Vector3(228, 0, -108), 1.45],
+		["PalaceTowerNorthEast", Vector3(292, 0, -108), 1.45],
+		["PalaceTowerGateWest", Vector3(230, 0, -57), 1.3],
+		["PalaceTowerGateEast", Vector3(290, 0, -57), 1.3],
+	]:
+		prop_factory.create_palace_tower(
+			tiberius_region,
+			str(tower[0]),
+			_world_position(tower[1]),
+			float(tower[2])
+		)
 	_create_box(
 		tiberius_region,
 		"PalaceWest",
@@ -881,6 +1115,7 @@ func _build_tiberius_region() -> void:
 			_world_position(Vector3(239 + float(index % 2) * 42, 4.5, -79 - float(index / 2) * 28)),
 			1.55
 		)
+	_build_tiberius_visual_layers()
 	_build_tiberius_sentries()
 	var key = TIBERIUS_KEY_SCENE.instantiate()
 	key.position = _world_position(Vector3(300, 0, -24))
@@ -900,6 +1135,47 @@ func _build_tiberius_region() -> void:
 	)
 	if GameState.get_story_flag(&"tiberius_door_open"):
 		_spawn_tiberius()
+
+
+func _build_tiberius_visual_layers() -> void:
+	world_visual_factory.create_water(
+		tiberius_region,
+		"WestVoidCurrent",
+		_world_position(Vector3(222, 0.08, -8)),
+		Vector2(8.5 * WORLD_SPAN_SCALE, 174 * WORLD_SPAN_SCALE),
+		Color(0.035, 0.0, 0.075),
+		Color(0.34, 0.04, 0.52)
+	)
+	world_visual_factory.create_water(
+		tiberius_region,
+		"EastVoidCurrent",
+		_world_position(Vector3(298, 0.08, -8)),
+		Vector2(8.5 * WORLD_SPAN_SCALE, 174 * WORLD_SPAN_SCALE),
+		Color(0.035, 0.0, 0.075),
+		Color(0.34, 0.04, 0.52)
+	)
+	world_visual_factory.create_cloud_layer(
+		tiberius_region,
+		"TiberiusStormBanks",
+		[
+			[_world_position(Vector3(198, 27, -32)), 2.2, 0.42],
+			[_world_position(Vector3(226, 38, -118)), 2.7, 0.36],
+			[_world_position(Vector3(282, 31, -139)), 2.25, 0.39],
+			[_world_position(Vector3(324, 42, -61)), 2.8, 0.34],
+			[_world_position(Vector3(263, 52, 18)), 2.6, 0.32],
+		],
+		Color(0.5, 0.35, 0.55, 0.72)
+	)
+	world_visual_factory.create_ambient_motes(
+		tiberius_region,
+		"TiberiusVoidDust",
+		_world_position(Vector3(260, 5.0, -18)),
+		Vector3(125, 7.5, 165),
+		145,
+		Color(0.76, 0.22, 0.96, 0.58),
+		0.28,
+		0.12
+	)
 
 
 func _build_tiberius_sentries() -> void:
@@ -942,12 +1218,19 @@ func _set_tiberius_atmosphere(enabled: bool) -> void:
 	if not is_instance_valid(world_environment) or world_environment.environment == null:
 		return
 	var environment := world_environment.environment
-	environment.background_color = Color(0.24, 0.15, 0.11) if enabled else Color(0.22, 0.52, 0.82)
-	environment.ambient_light_color = Color(0.5, 0.42, 0.38) if enabled else Color(0.65, 0.76, 0.9)
-	environment.ambient_light_energy = 0.62 if enabled else 0.75
-	environment.fog_enabled = enabled
-	environment.fog_light_color = Color(0.36, 0.24, 0.18)
-	environment.fog_density = 0.0035
+	if is_instance_valid(sky_material):
+		sky_material.sky_top_color = Color(0.12, 0.035, 0.18) if enabled else Color(0.055, 0.29, 0.58)
+		sky_material.sky_horizon_color = Color(0.5, 0.25, 0.2) if enabled else Color(0.64, 0.84, 0.94)
+		sky_material.ground_bottom_color = Color(0.055, 0.01, 0.08) if enabled else Color(0.16, 0.24, 0.27)
+		sky_material.ground_horizon_color = Color(0.31, 0.16, 0.18) if enabled else Color(0.62, 0.74, 0.72)
+	environment.ambient_light_color = Color(0.52, 0.36, 0.48) if enabled else Color(0.69, 0.78, 0.88)
+	environment.ambient_light_energy = 0.58 if enabled else 0.72
+	environment.adjustment_saturation = 0.78 if enabled else 0.9
+	environment.fog_enabled = true
+	environment.fog_light_color = Color(0.31, 0.14, 0.22) if enabled else Color(0.7, 0.82, 0.9)
+	environment.fog_light_energy = 0.46 if enabled else 0.55
+	environment.fog_density = 0.0032 if enabled else 0.00085
+	environment.fog_sky_affect = 0.72 if enabled else 0.28
 
 
 func _spawn_tiberius() -> void:
@@ -1130,6 +1413,16 @@ func _build_attacked_overlay() -> void:
 				attacked_overlay, "DebrisBeam_%02d" % index, _world_position(Vector3(x, 0.18, z)), 0.75
 			)
 	_create_box(attacked_overlay, "BurningBarricade", Vector3(0, 1.0, -12), Vector3(8, 2, 1.2), danger)
+	world_visual_factory.create_ambient_motes(
+		attacked_overlay,
+		"GladeEmbers",
+		_world_position(Vector3(0, 2.8, -10)),
+		Vector3(48, 5.0, 64),
+		120,
+		Color(1.0, 0.24, 0.035, 0.82),
+		0.72,
+		0.13
+	)
 	_create_label(attacked_overlay, "GLADE ATTACKED", Vector3(0, 7.0, 8), Color(1.0, 0.36, 0.2))
 
 

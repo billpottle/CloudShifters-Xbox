@@ -109,6 +109,60 @@ func create_house(
 	return root
 
 
+func create_school_wing(
+	parent: Node3D,
+	prop_name: String,
+	position_value: Vector3,
+	facing_center: float
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, 1.0, true)
+	var stone := material("academy_stone", Color(0.58, 0.66, 0.76), STONE_TEXTURE, 0.2)
+	var plaster := material("academy_plaster", Color(0.74, 0.75, 0.68))
+	var timber := material("academy_timber", Color(0.25, 0.18, 0.15), WOOD_TEXTURE, 0.5)
+	var roof := material("academy_roof", Color(0.22, 0.31, 0.42), STONE_TEXTURE, 0.31)
+	_box(root, Vector3(0, 0.35, 0), Vector3(15.0, 0.7, 43.0), stone)
+	_box(root, Vector3(0, 3.7, 0), Vector3(13.5, 6.7, 41.0), plaster)
+	_box(root, Vector3(-4.0, 7.55, 0), Vector3(8.7, 0.58, 43.0), roof, Vector3(0, 0, -0.52))
+	_box(root, Vector3(4.0, 7.55, 0), Vector3(8.7, 0.58, 43.0), roof, Vector3(0, 0, 0.52))
+	for z in [-17.5, -8.8, 0.0, 8.8, 17.5]:
+		_box(root, Vector3(facing_center * 6.85, 3.7, z), Vector3(0.35, 7.2, 0.5), timber)
+		var window_root := Node3D.new()
+		window_root.position = Vector3(facing_center * 6.92, 3.8, z + 3.2)
+		window_root.rotation.y = facing_center * PI * 0.5
+		root.add_child(window_root)
+		_add_window_parts(window_root, Vector3.ZERO, 1.15)
+	for z in [-19.5, 19.5]:
+		_box(root, Vector3(0, 3.5, z), Vector3(15.2, 7.4, 0.7), stone)
+	_collision_box(root, Vector3(0, 3.7, 0), Vector3(13.5, 7.4, 41.0))
+	return root
+
+
+func create_school_tower(
+	parent: Node3D,
+	prop_name: String,
+	position_value: Vector3,
+	scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var stone := material("academy_tower_stone", Color(0.56, 0.64, 0.75), STONE_TEXTURE, 0.22)
+	var inset := material("academy_tower_inset", Color(0.72, 0.72, 0.66))
+	var roof := material("academy_tower_roof", Color(0.16, 0.29, 0.38), STONE_TEXTURE, 0.3)
+	var glow := material("academy_window_glow", Color(0.17, 0.68, 0.78), "", 0.3, Color(0.02, 0.24, 0.34))
+	_box(root, Vector3(0, 0.4, 0), Vector3(17.0, 0.8, 14.5), stone)
+	_box(root, Vector3(0, 7.2, 0), Vector3(15.2, 13.6, 12.8), stone)
+	_box(root, Vector3(0, 7.4, 6.5), Vector3(11.2, 10.7, 0.45), inset)
+	_add_door_parts(root, Vector3(0, 2.0, 6.82), 1.45)
+	for x in [-4.0, 4.0]:
+		_box(root, Vector3(x, 8.2, 6.82), Vector3(2.0, 3.2, 0.18), glow)
+		_box(root, Vector3(x, 8.2, 6.95), Vector3(0.18, 3.6, 0.28), stone)
+		_box(root, Vector3(x, 8.2, 6.95), Vector3(2.35, 0.18, 0.28), stone)
+	_cylinder(root, Vector3(0, 16.5, 0), 0.0, 9.3, 6.2, roof, 4, Vector3(0, PI * 0.25, 0))
+	_cylinder(root, Vector3(0, 20.1, 0), 0.05, 0.1, 2.4, stone, 6)
+	_sphere(root, Vector3(0, 21.5, 0), Vector3.ONE * 0.26, glow)
+	_collision_box(root, Vector3(0, 7.2, 0), Vector3(15.2, 14.4, 12.8))
+	return root
+
+
 func create_tree(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
@@ -322,6 +376,33 @@ func create_brazier(
 	light.omni_range = 10.0
 	root.add_child(light)
 	_collision_cylinder(root, Vector3(0, 0.9, 0), 0.42, 1.8)
+	return root
+
+
+func create_palace_tower(
+	parent: Node3D,
+	prop_name: String,
+	position_value: Vector3,
+	scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var stone := material("palace_tower_stone", Color(0.3, 0.24, 0.39), STONE_TEXTURE, 0.34)
+	var trim := material("palace_tower_trim", Color(0.12, 0.075, 0.18), STONE_TEXTURE, 0.4)
+	var roof := material("palace_tower_roof", Color(0.18, 0.035, 0.26), "", 0.3, Color(0.08, 0.01, 0.14))
+	var eye_glow := material("palace_tower_glow", Color(0.92, 0.2, 0.54), "", 0.3, Color(0.52, 0.02, 0.18))
+	_cylinder(root, Vector3(0, 8.6, 0), 4.9, 5.7, 17.2, stone, 10)
+	_cylinder(root, Vector3(0, 1.2, 0), 5.8, 6.3, 2.4, trim, 10)
+	_cylinder(root, Vector3(0, 16.7, 0), 5.55, 5.2, 1.1, trim, 10)
+	_cylinder(root, Vector3(0, 21.0, 0), 0.0, 7.4, 7.8, roof, 8, Vector3(0, PI * 0.125, 0))
+	for angle in [0.0, PI * 0.5, PI, PI * 1.5]:
+		_sphere(
+			root,
+			Vector3(sin(angle) * 5.05, 10.5, cos(angle) * 5.05),
+			Vector3(0.52, 1.05, 0.18),
+			eye_glow,
+			Vector3(0, angle, 0)
+		)
+	_collision_cylinder(root, Vector3(0, 8.6, 0), 5.8, 17.2)
 	return root
 
 

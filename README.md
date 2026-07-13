@@ -92,12 +92,29 @@ provide gradual elevation around safe quest corridors. Village and school paths
 are sampled Catmull-Rom ribbons with irregular painted edges, and challenge
 districts use organic footprints instead of rectangular floor slabs.
 
+The presentation layer now uses a procedural gradient sky, filmic tone mapping,
+warm key and cool fill lighting, distance fog, painted billboard cloud banks,
+animated reflective water, fireflies and magic dust, and instanced meadow
+foliage. A new original pebble-and-earth path texture replaces the oversized
+desert swirl on Glade and school roads. The school has bespoke tower and hall
+silhouettes, while Tiberius's palace has crenellations, glowing spires, inner
+dunes, and animated void currents. The recovered-layout visualization remains
+available with `R`, but starts hidden so the authored art direction is the
+default view.
+
 The gameplay HUD follows the hierarchy visible in the preserved playthrough:
 an upper-left level shield and Cadin portrait, cumulative green experience bar,
 red health bar, blue aura bar, and rescues counter. Permanent development text
 has been removed. Compact quest counters remain near the top center, dialogue
 uses the upper-right message panel, and interaction prompts appear only when
 Cadin is close enough to use something.
+
+A circular north-up minimap occupies the lower-right corner. It draws visible
+land silhouettes and shorelines along with nearby roads and water, rotates
+Cadin's center arrow with his heading, shows nearby enemies, clamps distant
+destinations to the map edge, and names the primary quest target below the map.
+Its landmarks and palette switch automatically for Glade, the school districts,
+attacked Glade, and Tiberius's territory.
 
 The remake also includes an original replacement soundtrack organized around
 the cue roles recovered from the Spark levels: Glade exploration, school
@@ -110,9 +127,10 @@ the deterministic regeneration command.
 
 An original low-poly prop factory maps recovered Spark catalog names to open
 replacement houses, doors, windows, timber frames, trees, flowers, mushrooms,
-rocks, clouds, lamps, signs, crates, barrels, fences, dungeon pieces, banners,
-and character silhouettes. Original grass, stone, timber, and Tiberius-sand
-textures provide a consistent painted-fantasy material language. Unrecognized
+rocks, clouds, lamps, signs, crates, barrels, fences, dungeon pieces, academy
+halls, palace towers, banners, and character silhouettes. Original grass, path,
+stone, timber, cloud, and Tiberius-sand textures provide a consistent
+painted-fantasy material language. Unrecognized
 catalog entries still receive a modeled relic fallback instead of an invisible
 or debug-box placeholder.
 

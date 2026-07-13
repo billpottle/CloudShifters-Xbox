@@ -52,12 +52,12 @@ func status_snapshot() -> Dictionary:
 		"aura": aura,
 		"max_aura": max_aura,
 		"rescues": rescues,
+		"layered": true,
 	}
 
 
 func _draw() -> void:
-	_draw_portrait_and_level()
-	_draw_nameplate()
+	_draw_cluster_backplate()
 	_draw_bar(
 		Rect2(104, 29, 236, 17),
 		float(experience) / float(experience_target),
@@ -82,6 +82,25 @@ func _draw() -> void:
 		"%s / %s" % [_format_number(aura), _format_number(max_aura)],
 		13
 	)
+	_draw_nameplate()
+	_draw_portrait_and_level()
+
+
+func _draw_cluster_backplate() -> void:
+	var panel := PackedVector2Array([
+		Vector2(66, 12), Vector2(336, 12), Vector2(348, 24),
+		Vector2(348, 102), Vector2(338, 111), Vector2(70, 111),
+		Vector2(59, 99), Vector2(59, 28),
+	])
+	var shadow := PackedVector2Array()
+	for point in panel:
+		shadow.append(point + Vector2(3, 4))
+	draw_colored_polygon(shadow, Color(0.0, 0.0, 0.0, 0.48))
+	draw_colored_polygon(panel, Color(0.012, 0.027, 0.052, 0.9))
+	var outline := PackedVector2Array(panel)
+	outline.append(panel[0])
+	draw_polyline(outline, Color(0.08, 0.35, 0.57, 0.84), 1.5, true)
+	draw_line(Vector2(105, 106), Vector2(335, 106), Color(0.28, 0.66, 0.9, 0.22), 1.0)
 
 
 func _draw_portrait_and_level() -> void:
@@ -89,6 +108,10 @@ func _draw_portrait_and_level() -> void:
 		Vector2(3, 24), Vector2(18, 9), Vector2(49, 9), Vector2(65, 24),
 		Vector2(59, 66), Vector2(34, 91), Vector2(9, 66),
 	])
+	var shield_shadow := PackedVector2Array()
+	for point in shield:
+		shield_shadow.append(point + Vector2(2.5, 3.5))
+	draw_colored_polygon(shield_shadow, Color(0.0, 0.0, 0.0, 0.5))
 	draw_colored_polygon(shield, Color(0.14, 0.35, 0.62, 0.98))
 	var shield_inner := PackedVector2Array([
 		Vector2(9, 27), Vector2(21, 15), Vector2(46, 15), Vector2(59, 27),
@@ -103,7 +126,9 @@ func _draw_portrait_and_level() -> void:
 	_draw_centered_text(str(level), Vector2(34, 49), 25, Color.WHITE)
 
 	var portrait_center := Vector2(83, 61)
-	draw_circle(portrait_center, 45.0, Color(0.12, 0.43, 0.68, 0.96))
+	draw_circle(portrait_center + Vector2(3, 4), 47.0, Color(0.0, 0.0, 0.0, 0.52))
+	draw_circle(portrait_center, 46.5, Color(0.025, 0.1, 0.17, 1.0))
+	draw_circle(portrait_center, 45.0, Color(0.12, 0.43, 0.68, 1.0))
 	draw_arc(portrait_center, 44.0, 0, TAU, 48, Color(0.78, 0.9, 0.86), 3.0, true)
 	draw_circle(portrait_center, 37.0, Color(0.035, 0.11, 0.2, 1.0))
 	# Original vector portrait: Cadin's white-and-blue shoulders, face, and dark hair.
@@ -135,11 +160,13 @@ func _draw_portrait_and_level() -> void:
 
 
 func _draw_nameplate() -> void:
-	draw_rect(Rect2(112, 3, 78, 25), Color(0.055, 0.065, 0.08, 0.94))
+	draw_rect(Rect2(112, 3, 78, 25), Color(0.025, 0.035, 0.052, 1.0))
 	draw_rect(Rect2(112, 3, 78, 25), Color(0.72, 0.76, 0.78), false, 2.0)
 	_draw_centered_text("Cadin", Vector2(151, 20), 15, Color(0.93, 0.94, 0.94))
+	draw_rect(Rect2(198, 4, 142, 23), Color(0.025, 0.035, 0.052, 0.96))
+	draw_rect(Rect2(198, 4, 142, 23), Color(0.34, 0.12, 0.16, 0.92), false, 1.5)
 	_draw_text_with_shadow(
-		"Rescues: %d" % rescues, Vector2(214, 22), 15, Color(0.56, 0.02, 0.035)
+		"Rescues: %d" % rescues, Vector2(213, 21), 15, Color(1.0, 0.25, 0.28)
 	)
 
 
@@ -159,18 +186,38 @@ func _draw_bar(
 		rect.position + rect.size,
 		rect.position + Vector2(0, rect.size.y),
 	])
-	draw_colored_polygon(frame, Color(0.04, 0.38, 0.69, 0.95))
-	draw_polyline(frame, Color(0.42, 0.79, 1.0, 0.95), 2.0, true)
+	var frame_shadow := PackedVector2Array()
+	for point in frame:
+		frame_shadow.append(point + Vector2(2, 2.5))
+	draw_colored_polygon(frame_shadow, Color(0.0, 0.0, 0.0, 0.52))
+	draw_colored_polygon(frame, Color(0.025, 0.19, 0.34, 1.0))
+	var frame_outline := PackedVector2Array(frame)
+	frame_outline.append(frame[0])
+	draw_polyline(frame_outline, Color(0.42, 0.79, 1.0, 1.0), 2.0, true)
 	var inner := rect.grow(-3.0)
-	draw_rect(inner, Color(0.025, 0.035, 0.065, 0.96))
+	draw_rect(inner, Color(0.008, 0.016, 0.032, 1.0))
 	var clamped_portion := clampf(portion, 0.0, 1.0)
 	if clamped_portion > 0.0:
 		var fill_rect := Rect2(inner.position, Vector2(inner.size.x * clamped_portion, inner.size.y))
-		draw_rect(fill_rect, fill_color)
+		draw_rect(fill_rect, Color(fill_color.r, fill_color.g, fill_color.b, 1.0))
 		draw_rect(
 			Rect2(fill_rect.position, Vector2(fill_rect.size.x, fill_rect.size.y * 0.36)),
-			highlight_color
+			Color(highlight_color.r, highlight_color.g, highlight_color.b, 0.58)
 		)
+		draw_rect(
+			Rect2(
+				fill_rect.position + Vector2(0, fill_rect.size.y * 0.78),
+				Vector2(fill_rect.size.x, fill_rect.size.y * 0.22)
+			),
+			Color(0.0, 0.0, 0.0, 0.18)
+		)
+		if clamped_portion < 0.995:
+			draw_line(
+				Vector2(fill_rect.end.x, fill_rect.position.y),
+				Vector2(fill_rect.end.x, fill_rect.end.y),
+				Color(0.8, 0.94, 1.0, 0.72),
+				1.0
+			)
 	_draw_centered_text(text, rect.get_center() + Vector2(0, font_size * 0.32), font_size, Color(0.94, 0.95, 0.96))
 
 

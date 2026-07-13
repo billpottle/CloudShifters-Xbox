@@ -72,6 +72,19 @@ stable so individual pieces can later be replaced with Blender-authored glTF
 models without changing recovered placement data, quests, collision triggers,
 or save state.
 
+`WorldVisualFactory` owns non-gameplay presentation layers that can be shared by
+authored and recovered environments. It creates alpha-matted billboard cloud
+banks, shader-animated water and void currents, instanced meadow tufts, and GPU
+particle fields for fireflies, academy magic, embers, and Tiberius void dust.
+`WorldRoot` combines those layers with a procedural sky, filmic tone mapping,
+distance fog, and warm/cool directional lighting. This keeps visual polish
+separate from collision and quest logic and lets lower-end web exports reduce
+ambience density without changing the campaign.
+
+The default view is the curated authored remake. Recovered assembly placement
+proxies start hidden and remain available as an in-game preservation/debug
+overlay, avoiding accidental composition conflicts with the finished Glade.
+
 ## Terrain and camera layer
 
 `TerrainFactory` builds reusable triangulated heightfields, organic ground
@@ -100,6 +113,15 @@ the top center, dialogue is a temporary upper-right panel, and interaction
 prompts appear near the bottom only while relevant. Preservation metadata,
 region diagnostics, control instructions, and build slogans are not rendered
 during gameplay.
+
+`Minimap` is a custom-drawn, north-up local navigation view bound to `WorldRoot`
+and the player. It projects authored world positions around Cadin, fills an
+authored regional land silhouette with a contrasting shoreline and surrounding
+void, draws a simplified route network, edge-clamps distant landmarks, rotates
+the player arrow from the character's visual heading, and layers nearby live
+enemies over quest-aware destination markers. Region-specific ranges and
+palettes keep the large school and Tiberius layouts readable without exposing
+preservation/debug metadata.
 
 ## Audio layer
 
