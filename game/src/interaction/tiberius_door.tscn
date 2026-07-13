@@ -1,0 +1,70 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://src/interaction/tiberius_door.gd" id="1_door"]
+
+[sub_resource type="BoxShape3D" id="DoorShape"]
+size = Vector3(9, 8, 1.2)
+
+[sub_resource type="BoxMesh" id="DoorMesh"]
+size = Vector3(8.5, 7.5, 0.8)
+
+[sub_resource type="BoxMesh" id="BraceMesh"]
+size = Vector3(0.55, 8.2, 1.05)
+
+[sub_resource type="StandardMaterial3D" id="WoodMaterial"]
+albedo_color = Color(0.72, 0.56, 0.48, 1)
+roughness = 0.82
+uv1_scale = Vector3(0.35, 0.35, 0.35)
+uv1_triplanar = true
+
+[sub_resource type="StandardMaterial3D" id="MetalMaterial"]
+albedo_color = Color(0.12, 0.1, 0.18, 1)
+metallic = 0.68
+roughness = 0.32
+emission_enabled = true
+emission = Color(0.16, 0.02, 0.28, 1)
+emission_energy_multiplier = 1.4
+
+[node name="TiberiusDoor" type="StaticBody3D"]
+script = ExtResource("1_door")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 4, 0)
+shape = SubResource("DoorShape")
+
+[node name="DoorVisual" type="Node3D" parent="."]
+
+[node name="Door" type="MeshInstance3D" parent="DoorVisual"]
+position = Vector3(0, 3.75, 0)
+mesh = SubResource("DoorMesh")
+material_override = SubResource("WoodMaterial")
+
+[node name="BraceLeft" type="MeshInstance3D" parent="DoorVisual"]
+position = Vector3(-3.45, 4, 0)
+mesh = SubResource("BraceMesh")
+material_override = SubResource("MetalMaterial")
+
+[node name="BraceRight" type="MeshInstance3D" parent="DoorVisual"]
+position = Vector3(3.45, 4, 0)
+mesh = SubResource("BraceMesh")
+material_override = SubResource("MetalMaterial")
+
+[node name="BraceMiddle" type="MeshInstance3D" parent="DoorVisual"]
+position = Vector3(0, 4, 0)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("BraceMesh")
+material_override = SubResource("MetalMaterial")
+
+[node name="Lock" type="MeshInstance3D" parent="DoorVisual"]
+position = Vector3(0, 4, 0.62)
+scale = Vector3(1.7, 0.8, 1.7)
+mesh = SubResource("BraceMesh")
+material_override = SubResource("MetalMaterial")
+
+[node name="Label" type="Label3D" parent="."]
+position = Vector3(0, 9.2, 0)
+text = "TIBERIUS'S PALACE"
+font_size = 58
+modulate = Color(0.86, 0.56, 0.94, 1)
+outline_size = 11
+billboard = 1

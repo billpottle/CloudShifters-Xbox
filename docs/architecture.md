@@ -21,6 +21,12 @@ The source regions map into one campaign:
 3. Glade Attacked becomes a story-state variant of Glade, not a duplicate level.
 4. Tiberius's territory is a later region reached through the story.
 
+Authored horizontal coordinates are expanded by a shared world-span multiplier
+so distances read as a journey rather than a small test arena. Recovered Spark
+placements retain their own source-layout scale, then pass through the same
+world transform. Character dimensions and vertical traversal values are not
+inflated with the terrain.
+
 Godot scenes are implementation units, not player-facing levels. Characters,
 props, UI, encounters, buildings, region chunks, and state overlays may each be
 their own reusable scene.
@@ -46,6 +52,26 @@ layout contains only proven grouped roots, composed leaf placements, and summary
 metadata, keeping web downloads small while the reverse-engineering record
 remains available.
 
+## Environment art layer
+
+`PropFactory` is the replacement-art boundary between recovered catalog intent
+and distributable geometry. It classifies source URLs and creates reusable
+low-poly houses, architectural parts, vegetation, rocks, clouds, containers,
+lights, dungeon pieces, banners, and figures. A generic modeled relic is the
+fallback, so every recovered visible placement has an open representation even
+before it receives a bespoke asset.
+
+The factory also owns the original painted-fantasy material set: Glade grass,
+castle stone, dark timber, and Tiberius sand. Materials use triplanar mapping so
+the textures remain usable across procedural primitives and future imported
+glTF replacements without hand-authored UVs on every prototype mesh.
+
+Environment models are assembled from text-native Godot primitives for fast
+iteration and small web downloads. Their scene and gameplay interfaces are kept
+stable so individual pieces can later be replaced with Blender-authored glTF
+models without changing recovered placement data, quests, collision triggers,
+or save state.
+
 ## Runtime systems
 
 - `GameState` owns campaign flags, player progression, and versioned saves.
@@ -54,6 +80,9 @@ remains available.
   systems rather than scripts tied to a specific source level.
 - Web and desktop releases share gameplay code. Rendering quality can scale by
   platform while the Compatibility renderer remains the baseline.
+- The Tiberius region owns the sentry-eye visibility hazard, hidden key, locked
+  palace, shield-gin boss phases, region atmosphere, and campaign-completion
+  state while relying on the same interaction, combat, quest, and save systems.
 
 ## Character art layer
 

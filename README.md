@@ -23,10 +23,12 @@ Unfotunately, Microsoft shut down the servers for Project Spark in Aug 2016. If 
 
 ## Open remake development
 
-This repository now also contains the beginning of a wholly new Cloud Shifters
-game built with open formats. The four Project Spark files are treated as source
+This repository now also contains a playable, wholly new Cloud Shifters game
+built with open formats. The four Project Spark files are treated as source
 regions for one coherent campaign rather than four separate player-facing
-levels.
+levels. The current prototype can be played from Lep's opening quest through
+the school badges, attacked Glade, Cypher, the sentry-eye/key infiltration, and
+the final Tiberius encounter.
 
 The remake targets Godot 4.7 with GDScript and the Compatibility renderer so the
 same gameplay can ship as native desktop builds and a web/PWA build. Original
@@ -58,19 +60,36 @@ Run the Godot smoke test with a Godot 4.7 executable:
 godot --headless --path game -- --smoke-test
 ```
 
-Prototype controls are `WASD` to move, `E` to interact, `F` or left-click for an
-aura strike, `Space` to jump, `T` to preview the attacked Glade state, `R` to
-show or hide recovered source-layout proxies, and `F5` to save. After earning
-wings, hold `Shift` or the controller right bumper to fly.
+Prototype controls are `WASD` or the arrow keys to move, `E` to interact, `F` or
+left-click for an aura strike, `Space` to jump, `T` to preview the attacked
+Glade state, `R` to show or hide the recovered source layout, and `F5` to save.
+After earning wings, hold `Shift` or the controller right bumper to fly.
 
 For development, append `-- --school-preview` to the Godot command to begin at
 the connected school campus without playing through the Glade opening first.
 Use `-- --attacked-preview` to inspect the attacked-Glade story state, wings,
-Tal, and Gur.
+Tal, and Gur. Use `-- --tiberius-preview` to begin in the final region. Automated
+visual checks can use `--capture-glade`, `--capture-school`,
+`--capture-tiberius`, and `--capture-palace`; the PNGs are written under
+`/tmp/`.
 
 Named cast members now use original modular low-poly character models with
 separate faces, hair, clothing, limbs, armguards, wings, and animation hooks.
 Gur uses a dedicated small-dragon model with horns, legs, wings, and a tail.
+
+The authored world is intentionally much larger than the early prototype. Its
+horizontal layout uses a `1.8x` world-span multiplier, while recovered Spark
+placements use a `1.1x` source-layout scale. The school challenges occupy seven
+distinct districts instead of one compact row, and Tiberius's territory is a
+full desert-and-palace region.
+
+An original low-poly prop factory maps recovered Spark catalog names to open
+replacement houses, doors, windows, timber frames, trees, flowers, mushrooms,
+rocks, clouds, lamps, signs, crates, barrels, fences, dungeon pieces, banners,
+and character silhouettes. Original grass, stone, timber, and Tiberius-sand
+textures provide a consistent painted-fantasy material language. Unrecognized
+catalog entries still receive a modeled relic fallback instead of an invisible
+or debug-box placeholder.
 
 See [docs/architecture.md](docs/architecture.md) for the unified-world and open
 content design, and [docs/project-spark-format.md](docs/project-spark-format.md)

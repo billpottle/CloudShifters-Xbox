@@ -1,0 +1,77 @@
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://src/interaction/sentry_eye.gd" id="1_eye"]
+
+[sub_resource type="CylinderShape3D" id="EyeShape"]
+radius = 1.4
+height = 4.5
+
+[sub_resource type="SphereMesh" id="EyeMesh"]
+radius = 0.5
+height = 1.0
+radial_segments = 12
+rings = 6
+
+[sub_resource type="CylinderMesh" id="StalkMesh"]
+top_radius = 0.24
+bottom_radius = 0.72
+height = 3.6
+radial_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="StoneMaterial"]
+albedo_color = Color(0.16, 0.13, 0.23, 1)
+roughness = 0.72
+
+[sub_resource type="StandardMaterial3D" id="ScleraMaterial"]
+albedo_color = Color(0.78, 0.62, 0.7, 1)
+roughness = 0.5
+
+[sub_resource type="StandardMaterial3D" id="IrisMaterial"]
+albedo_color = Color(0.78, 0.08, 0.16, 1)
+emission_enabled = true
+emission = Color(0.68, 0.01, 0.05, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="StandardMaterial3D" id="PupilMaterial"]
+albedo_color = Color(0.02, 0.01, 0.04, 1)
+roughness = 0.2
+
+[node name="SentryEye" type="StaticBody3D"]
+script = ExtResource("1_eye")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 2.2, 0)
+shape = SubResource("EyeShape")
+
+[node name="Stalk" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.8, 0)
+mesh = SubResource("StalkMesh")
+material_override = SubResource("StoneMaterial")
+
+[node name="Eye" type="MeshInstance3D" parent="."]
+position = Vector3(0, 4.05, 0)
+scale = Vector3(1.5, 1.05, 0.65)
+mesh = SubResource("EyeMesh")
+material_override = SubResource("ScleraMaterial")
+
+[node name="Iris" type="MeshInstance3D" parent="."]
+position = Vector3(0, 4.05, -0.61)
+scale = Vector3(0.65, 0.65, 0.16)
+mesh = SubResource("EyeMesh")
+material_override = SubResource("IrisMaterial")
+
+[node name="Pupil" type="MeshInstance3D" parent="."]
+position = Vector3(0, 4.05, -0.72)
+scale = Vector3(0.24, 0.46, 0.1)
+mesh = SubResource("EyeMesh")
+material_override = SubResource("PupilMaterial")
+
+[node name="SightLight" type="SpotLight3D" parent="."]
+position = Vector3(0, 4.05, -0.7)
+rotation = Vector3(-1.5708, 0, 0)
+light_color = Color(1, 0.04, 0.09, 1)
+light_energy = 1.25
+spot_range = 22.0
+spot_angle = 28.0
+shadow_enabled = true
+

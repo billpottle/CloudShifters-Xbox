@@ -16,6 +16,7 @@ script = ExtResource("1_token")
 shape = SubResource("TokenShape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+visible = false
 mesh = SubResource("TokenMesh")
 
 [node name="Label" type="Label3D" parent="."]

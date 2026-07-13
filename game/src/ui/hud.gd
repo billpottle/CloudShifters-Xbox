@@ -26,32 +26,38 @@ func _ready() -> void:
 	title.text = "CLOUD SHIFTERS"
 	title.add_theme_font_size_override("font_size", 28)
 	title.add_theme_color_override("font_color", Color(0.9, 0.96, 1.0))
+	_outline_label(title, 6)
 	layout.add_child(title)
 
 	var subtitle := Label.new()
 	subtitle.text = _source_summary()
 	subtitle.add_theme_font_size_override("font_size", 15)
 	subtitle.add_theme_color_override("font_color", Color(0.7, 0.84, 0.95))
+	_outline_label(subtitle, 4)
 	layout.add_child(subtitle)
 
 	world_state_label = Label.new()
 	world_state_label.add_theme_font_size_override("font_size", 18)
+	_outline_label(world_state_label, 5)
 	layout.add_child(world_state_label)
 
 	region_label = Label.new()
 	region_label.text = "Region: Glade"
 	region_label.add_theme_font_size_override("font_size", 17)
 	region_label.add_theme_color_override("font_color", Color(0.68, 0.9, 1.0))
+	_outline_label(region_label, 5)
 	layout.add_child(region_label)
 
 	health_label = Label.new()
 	health_label.add_theme_font_size_override("font_size", 17)
 	health_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.72))
+	_outline_label(health_label, 5)
 	layout.add_child(health_label)
 
 	quest_label = Label.new()
 	quest_label.add_theme_font_size_override("font_size", 16)
 	quest_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48))
+	_outline_label(quest_label, 5)
 	layout.add_child(quest_label)
 	_update_quest(&"help_lep", GameState.get_quest_state(&"help_lep"))
 	GameState.quest_changed.connect(_update_quest)
@@ -59,6 +65,7 @@ func _ready() -> void:
 	interaction_label = Label.new()
 	interaction_label.add_theme_font_size_override("font_size", 17)
 	interaction_label.add_theme_color_override("font_color", Color(0.72, 1.0, 0.9))
+	_outline_label(interaction_label, 5)
 	layout.add_child(interaction_label)
 
 	dialogue_label = Label.new()
@@ -66,11 +73,13 @@ func _ready() -> void:
 	dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialogue_label.add_theme_font_size_override("font_size", 18)
 	dialogue_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78))
+	_outline_label(dialogue_label, 5)
 	layout.add_child(dialogue_label)
 
 	status_label = Label.new()
-	status_label.text = "WASD: move   E: interact   F/click: strike   Space: jump   Shift/RB: fly with wings"
+	status_label.text = "WASD / arrows: move   E: interact   F/click: strike   Space: jump   Shift/RB: fly"
 	status_label.add_theme_font_size_override("font_size", 14)
+	_outline_label(status_label, 4)
 	layout.add_child(status_label)
 
 	var spacer := Control.new()
@@ -81,6 +90,7 @@ func _ready() -> void:
 	preservation.text = "One campaign • Open formats • Offline-first"
 	preservation.add_theme_font_size_override("font_size", 14)
 	preservation.add_theme_color_override("font_color", Color(0.75, 0.85, 0.72))
+	_outline_label(preservation, 4)
 	layout.add_child(preservation)
 
 
@@ -144,6 +154,16 @@ func set_interaction_prompt(prompt: String) -> void:
 
 
 func _update_quest(_quest_id: StringName, state: String) -> void:
+	if GameState.get_story_flag(&"tiberius_region_entered"):
+		if GameState.get_story_flag(&"campaign_complete"):
+			quest_label.text = "CAMPAIGN COMPLETE: The Glade is safe"
+		elif GameState.get_quest_state(&"defeat_tiberius") == "active":
+			quest_label.text = "Final Showdown: Defeat Tiberius and his gins"
+		elif GameState.get_quest_state(&"unlock_tiberius_door") == "active":
+			quest_label.text = "Objective: Unlock Tiberius's palace"
+		else:
+			quest_label.text = "Objective: Avoid the sentry eyes and find Tiberius's key"
+		return
 	var help_state := GameState.get_quest_state(&"help_lep")
 	var road_state := GameState.get_quest_state(&"clear_school_road")
 	if help_state != "complete":
@@ -227,4 +247,9 @@ func show_message(message: String) -> void:
 func show_status(message: String) -> void:
 	status_label.text = message
 	await get_tree().create_timer(2.0).timeout
-	status_label.text = "WASD: move   E: interact   F/click: strike   Space: jump   Shift/RB: fly with wings"
+	status_label.text = "WASD / arrows: move   E: interact   F/click: strike   Space: jump   Shift/RB: fly"
+
+
+func _outline_label(label: Label, size: int) -> void:
+	label.add_theme_constant_override("outline_size", size)
+	label.add_theme_color_override("font_outline_color", Color(0.035, 0.045, 0.075, 0.9))

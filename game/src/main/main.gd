@@ -16,10 +16,20 @@ func _ready() -> void:
 		call_deferred("_run_gameplay_smoke_test")
 	elif "--smoke-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_smoke_test")
+	elif "--capture-tiberius" in OS.get_cmdline_user_args():
+		call_deferred("_capture_tiberius_preview")
+	elif "--capture-palace" in OS.get_cmdline_user_args():
+		call_deferred("_capture_palace_preview")
+	elif "--capture-glade" in OS.get_cmdline_user_args():
+		call_deferred("_capture_glade_preview")
+	elif "--capture-school" in OS.get_cmdline_user_args():
+		call_deferred("_capture_school_preview")
 	elif "--school-preview" in OS.get_cmdline_user_args():
 		call_deferred("_run_school_preview")
 	elif "--attacked-preview" in OS.get_cmdline_user_args():
 		call_deferred("_run_attacked_preview")
+	elif "--tiberius-preview" in OS.get_cmdline_user_args():
+		call_deferred("_run_tiberius_preview")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -41,6 +51,10 @@ func _run_smoke_test() -> void:
 	var player_nodes := get_tree().get_nodes_in_group("player")
 	var source_region_count := _read_source_region_count()
 	var character_part_count: int = player.visuals.get_child_count()
+	var arrow_key_count := int(_action_has_key(&"move_forward", KEY_UP))
+	arrow_key_count += int(_action_has_key(&"move_back", KEY_DOWN))
+	arrow_key_count += int(_action_has_key(&"move_left", KEY_LEFT))
+	arrow_key_count += int(_action_has_key(&"move_right", KEY_RIGHT))
 	var result := {
 		"project": ProjectSettings.get_setting("application/config/name"),
 		"player_count": player_nodes.size(),
@@ -48,10 +62,13 @@ func _run_smoke_test() -> void:
 		"glade_attacked": GameState.get_story_flag("glade_attacked"),
 		"source_region_count": source_region_count,
 		"character_part_count": character_part_count,
+		"arrow_key_count": arrow_key_count,
 	}
 	print("CLOUD_SHIFTERS_SMOKE ", JSON.stringify(result))
 	get_tree().quit(
-		0 if player_nodes.size() == 1 and source_region_count == 4 and character_part_count >= 7 else 1
+		0
+		if player_nodes.size() == 1 and source_region_count == 4 and character_part_count >= 7 and arrow_key_count == 4
+		else 1
 	)
 
 
@@ -230,6 +247,82 @@ func _run_gameplay_smoke_test() -> void:
 			and GameState.get_quest_state(&"defeat_cypher") == "complete"
 			and int(GameState.player.get("experience", 0)) == 1450
 		)
+	var tiberius_phase_passed := false
+	var campaign_complete_passed := false
+	if passed:
+		var portal_node: Node
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "TiberiusPortal":
+				portal_node = candidate
+				break
+		passed = is_instance_valid(portal_node)
+		if passed:
+			portal_node.interact(player)
+			passed = (
+				GameState.get_story_flag(&"tiberius_region_entered")
+				and GameState.get_quest_state(&"find_tiberius_key") == "active"
+				and world.current_region_name == "Tiberius's Lair"
+			)
+	if passed:
+		var key_node: Node
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "TiberiusKey":
+				key_node = candidate
+				break
+		passed = is_instance_valid(key_node)
+		if passed:
+			key_node.interact(player)
+			passed = (
+				GameState.get_story_flag(&"tiberius_key_found")
+				and GameState.get_quest_state(&"find_tiberius_key") == "complete"
+				and GameState.get_quest_state(&"unlock_tiberius_door") == "active"
+			)
+	if passed:
+		var palace_door: Node
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "TiberiusDoor":
+				palace_door = candidate
+				break
+		passed = is_instance_valid(palace_door)
+		if passed:
+			palace_door.interact(player)
+			passed = (
+				GameState.get_story_flag(&"tiberius_door_open")
+				and GameState.get_quest_state(&"defeat_tiberius") == "active"
+			)
+	var tiberius_node: Node
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"tiberius":
+				tiberius_node = candidate
+				break
+		passed = is_instance_valid(tiberius_node)
+	if passed:
+		var boss_health_before: int = tiberius_node.health
+		tiberius_node.summon_gins()
+		tiberius_node.take_damage(100)
+		tiberius_phase_passed = (
+			tiberius_node.invulnerable and tiberius_node.health == boss_health_before
+		)
+		var boss_gins_defeated := 0
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"tiberius_gin":
+				candidate.take_damage(1000)
+				boss_gins_defeated += 1
+		tiberius_phase_passed = (
+			tiberius_phase_passed
+			and boss_gins_defeated == 3
+			and not tiberius_node.invulnerable
+		)
+		tiberius_node.take_damage(1000)
+		campaign_complete_passed = (
+			tiberius_phase_passed
+			and GameState.get_story_flag(&"tiberius_defeated")
+			and GameState.get_story_flag(&"campaign_complete")
+			and GameState.get_quest_state(&"defeat_tiberius") == "complete"
+			and int(GameState.player.get("experience", 0)) == 2050
+		)
+		passed = campaign_complete_passed
 	if passed:
 		var save_error := GameState.save_game()
 		GameState.new_game()
@@ -238,10 +331,15 @@ func _run_gameplay_smoke_test() -> void:
 			save_error == OK
 			and load_error == OK
 			and GameState.get_story_flag(&"cypher_defeated")
+			and GameState.get_story_flag(&"tiberius_key_found")
+			and GameState.get_story_flag(&"tiberius_door_open")
+			and GameState.get_story_flag(&"tiberius_defeated")
+			and GameState.get_story_flag(&"campaign_complete")
 			and GameState.get_story_flag(&"has_wings")
 			and GameState.get_school_badge_count() == 8
 			and GameState.get_quest_state(&"defeat_cypher") == "complete"
-			and int(GameState.player.get("experience", 0)) == 1450
+			and GameState.get_quest_state(&"defeat_tiberius") == "complete"
+			and int(GameState.player.get("experience", 0)) == 2050
 		)
 		passed = persistence_passed
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
@@ -258,6 +356,8 @@ func _run_gameplay_smoke_test() -> void:
 				"wings": GameState.get_story_flag(&"has_wings"),
 				"invaders_defeated": invaders_defeated,
 				"cypher_phase": cypher_phase_passed,
+				"tiberius_phase": tiberius_phase_passed,
+				"campaign_complete": campaign_complete_passed,
 				"persistence": persistence_passed,
 			}
 		)
@@ -271,7 +371,7 @@ func _run_school_preview() -> void:
 	GameState.set_quest_state(&"help_lep", "complete")
 	GameState.set_quest_state(&"clear_school_road", "complete")
 	GameState.set_story_flag(&"gregor_defeated", true)
-	player.global_position = Vector3(0, 2.5, -39)
+	player.global_position = world.authored_to_world(Vector3(0, 2.5, -39))
 	world._on_school_region_entered(player)
 
 
@@ -285,11 +385,63 @@ func _run_attacked_preview() -> void:
 	world._return_to_attacked_glade()
 
 
+func _run_tiberius_preview() -> void:
+	await get_tree().process_frame
+	GameState.new_game()
+	GameState.set_story_flag(&"gregor_defeated", true)
+	GameState.set_story_flag(&"has_wings", true)
+	GameState.set_story_flag(&"glade_attacked", true)
+	GameState.set_story_flag(&"cypher_defeated", true)
+	world._enter_tiberius_region()
+
+
+func _capture_tiberius_preview() -> void:
+	await _run_tiberius_preview()
+	await _capture_viewport("/tmp/cloud-shifters-tiberius-game.png")
+
+
+func _capture_glade_preview() -> void:
+	GameState.new_game()
+	player.global_position = world.authored_to_world(Vector3(0, 2.5, 12))
+	await _capture_viewport("/tmp/cloud-shifters-glade-game.png")
+
+
+func _capture_school_preview() -> void:
+	await _run_school_preview()
+	player.global_position = world.authored_to_world(Vector3(0, 3.5, -91))
+	await _capture_viewport("/tmp/cloud-shifters-school-game.png")
+
+
+func _capture_palace_preview() -> void:
+	await _run_tiberius_preview()
+	GameState.set_story_flag(&"tiberius_key_found", true)
+	GameState.set_quest_state(&"find_tiberius_key", "complete")
+	GameState.set_quest_state(&"unlock_tiberius_door", "active")
+	world.tiberius_door.interact(player)
+	player.global_position = world.authored_to_world(Vector3(260, 2.5, -78))
+	player.visuals.rotation.y = PI
+	await _capture_viewport("/tmp/cloud-shifters-palace-game.png")
+
+
+func _capture_viewport(path: String) -> void:
+	for _frame in range(8):
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	var error := image.save_png(path)
+	print("CLOUD_SHIFTERS_CAPTURE ", path, " error=", error)
+	get_tree().quit(0 if error == OK else 1)
+
+
 func _ensure_input_map() -> void:
 	_add_key_action("move_forward", KEY_W)
+	_add_key_action("move_forward", KEY_UP)
 	_add_key_action("move_back", KEY_S)
+	_add_key_action("move_back", KEY_DOWN)
 	_add_key_action("move_left", KEY_A)
+	_add_key_action("move_left", KEY_LEFT)
 	_add_key_action("move_right", KEY_D)
+	_add_key_action("move_right", KEY_RIGHT)
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("interact", KEY_E)
 	_add_key_action("attack", KEY_F)
@@ -341,3 +493,10 @@ func _add_mouse_action(action: StringName, button: MouseButton) -> void:
 	var event := InputEventMouseButton.new()
 	event.button_index = button
 	InputMap.action_add_event(action, event)
+
+
+func _action_has_key(action: StringName, keycode: Key) -> bool:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventKey and event.physical_keycode == keycode:
+			return true
+	return false

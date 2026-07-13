@@ -5,7 +5,11 @@ signal message_requested(message: String)
 signal region_changed(region_name: String)
 
 const SOURCE_LAYOUT_ORIGIN := Vector3(30.0, 9.0, 30.0)
-const SOURCE_LAYOUT_SCALE := 0.65
+const SOURCE_LAYOUT_SCALE := 1.1
+const WORLD_SPAN_SCALE := 1.8
+const TIBERIUS_ENTRY := Vector3(260, 2.5, 72)
+const TIBERIUS_CHECKPOINT := Vector3(260, 2.5, 47)
+const PROP_FACTORY := preload("res://src/world/prop_factory.gd")
 const QUEST_NPC_SCENE := preload("res://src/interaction/quest_npc.tscn")
 const ENEMY_SCENE := preload("res://src/combat/enemy.tscn")
 const GREGOR_SCENE := preload("res://src/combat/gregor.tscn")
@@ -19,14 +23,19 @@ const RETURN_PORTAL_SCENE := preload("res://src/interaction/return_portal.tscn")
 const TAL_SCENE := preload("res://src/interaction/tal_npc.tscn")
 const GUR_SCENE := preload("res://src/companion/gur.tscn")
 const CYPHER_SCENE := preload("res://src/combat/cypher.tscn")
+const TIBERIUS_PORTAL_SCENE := preload("res://src/interaction/tiberius_portal.tscn")
+const TIBERIUS_KEY_SCENE := preload("res://src/interaction/tiberius_key.tscn")
+const TIBERIUS_DOOR_SCENE := preload("res://src/interaction/tiberius_door.tscn")
+const SENTRY_EYE_SCENE := preload("res://src/interaction/sentry_eye.tscn")
+const TIBERIUS_SCENE := preload("res://src/combat/tiberius.tscn")
 const BADGE_CENTERS := {
-	"acorn_badge": Vector3(-11, 0, -47),
-	"wrath_egg_badge": Vector3(11, 0, -47),
-	"monster_badge": Vector3(-11, 0, -56),
-	"cave_badge": Vector3(11, 0, -56),
-	"tower_badge": Vector3(-11, 0, -68),
-	"path_badge": Vector3(11, 0, -68),
-	"fire_ball_badge": Vector3(0, 0, -75),
+	"acorn_badge": Vector3(-34, 0, -64),
+	"wrath_egg_badge": Vector3(34, 0, -64),
+	"monster_badge": Vector3(-46, 0, -106),
+	"cave_badge": Vector3(46, 0, -106),
+	"tower_badge": Vector3(-42, 0, -150),
+	"path_badge": Vector3(42, 0, -150),
+	"fire_ball_badge": Vector3(0, 0, -181),
 }
 
 var current_region_name := "Glade"
@@ -43,6 +52,12 @@ var ins_kade: Node3D
 var attacked_act: Node3D
 var cypher: Node3D
 var village_invaders: Array[Node] = []
+var prop_factory = PROP_FACTORY.new()
+var tiberius_region: Node3D
+var tiberius_portal: Node3D
+var tiberius_door: Node3D
+var tiberius: Node3D
+var world_environment: WorldEnvironment
 
 
 func _ready() -> void:
@@ -61,6 +76,7 @@ func _ready() -> void:
 	_build_gameplay_slice()
 	_build_school_region()
 	_build_attacked_overlay()
+	_build_tiberius_region()
 	_apply_story_state(GameState.get_story_flag("glade_attacked"))
 	_apply_school_gate_state(GameState.get_story_flag(&"gregor_defeated"))
 	if GameState.get_story_flag(&"glade_attacked"):
@@ -79,11 +95,19 @@ func toggle_recovered_layout() -> bool:
 	return recovered_layout.visible
 
 
+func authored_to_world(position_value: Vector3) -> Vector3:
+	return _world_position(position_value)
+
+
 func _on_story_flag_changed(flag_name: StringName, value: bool) -> void:
 	if flag_name == &"glade_attacked":
 		_apply_story_state(value)
 	elif flag_name == &"gregor_defeated":
 		_apply_school_gate_state(value)
+	elif flag_name == &"cypher_defeated" and value:
+		_spawn_tiberius_portal()
+	elif flag_name == &"tiberius_door_open" and value:
+		_spawn_tiberius()
 
 
 func _on_quest_changed(quest_id: StringName, state: String) -> void:
@@ -97,6 +121,8 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 		_spawn_village_invaders()
 	elif quest_id == &"defeat_cypher" and state == "active":
 		_spawn_cypher()
+	elif quest_id == &"defeat_tiberius" and state == "active":
+		_spawn_tiberius()
 
 
 func _apply_story_state(attacked: bool) -> void:
@@ -114,7 +140,7 @@ func _build_environment() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.65, 0.76, 0.9)
 	environment.ambient_light_energy = 0.75
-	var world_environment := WorldEnvironment.new()
+	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
 
@@ -126,25 +152,52 @@ func _build_environment() -> void:
 
 
 func _build_glade_base() -> void:
-	ground_material = _material(Color(0.28, 0.56, 0.22))
-	_create_box(base_region, "GladeGround", Vector3(0, -0.5, 0), Vector3(150, 1, 150), ground_material)
+	ground_material = _material(
+		Color(0.62, 0.9, 0.5), "res://assets/textures/glade_grass.png", 0.075
+	)
+	_create_box(
+		base_region, "GladeGround", Vector3(0, -0.5, -70), Vector3(190, 1, 350), ground_material
+	)
 
-	var path_material := _material(Color(0.55, 0.42, 0.24))
+	var path_material := _material(
+		Color(0.52, 0.34, 0.2), "res://assets/textures/tiberius_sand.png", 0.16
+	)
 	_create_box(base_region, "VillagePath", Vector3(0, 0.03, -5), Vector3(7, 0.12, 55), path_material)
 
-	var stone := _material(Color(0.42, 0.48, 0.52))
-	var wood := _material(Color(0.38, 0.22, 0.11))
+	var stone := _material(
+		Color(0.72, 0.78, 0.86), "res://assets/textures/castle_stone.png", 0.24
+	)
 	for index in range(6):
 		var side := -1.0 if index % 2 == 0 else 1.0
 		var z := -18.0 + float(index) * 7.0
-		_create_box(base_region, "House_%02d" % index, Vector3(side * 9.0, 1.5, z), Vector3(6, 3, 5), wood)
-		_create_box(base_region, "Roof_%02d" % index, Vector3(side * 9.0, 3.4, z), Vector3(6.8, 0.8, 5.8), stone, false)
+		prop_factory.create_house(
+			base_region,
+			"House_%02d" % index,
+			_world_position(Vector3(side * 11.0, 0, z)),
+			1.08 + float(index % 3) * 0.08
+		)
 
 	_create_box(base_region, "SchoolLeftGatehouse", Vector3(-7, 1.5, -31), Vector3(6, 3, 8), stone)
 	_create_box(base_region, "SchoolRightGatehouse", Vector3(7, 1.5, -31), Vector3(6, 3, 8), stone)
 	_create_box(base_region, "SchoolTower", Vector3(0, 6.0, -61), Vector3(8, 12, 7), stone)
-	_create_box(base_region, "ForestRise", Vector3(24, 2.0, 8), Vector3(18, 4, 25), ground_material)
+	_create_box(base_region, "ForestRise", Vector3(24, 2.0, 8), Vector3(22, 4, 30), ground_material)
 	_create_box(base_region, "CloudRoad", Vector3(-22, 4.0, -5), Vector3(15, 1, 7), _material(Color(0.8, 0.88, 0.95)))
+	for index in range(18):
+		var angle := float(index) * 1.83
+		var radius := 30.0 + float(index % 5) * 5.5
+		prop_factory.create_tree(
+			base_region,
+			"GladeTree_%02d" % index,
+			_world_position(Vector3(cos(angle) * radius, 0, sin(angle) * radius - 8)),
+			0.75 + float(index % 4) * 0.1
+		)
+	for index in range(14):
+		prop_factory.create_rock(
+			base_region,
+			"GladeRock_%02d" % index,
+			_world_position(Vector3(-38 + (index * 13) % 76, 0, -32 + (index * 17) % 62)),
+			0.55 + float(index % 3) * 0.18
+		)
 
 	_create_label(base_region, "GLADE", Vector3(0, 5.5, 9), Color(0.85, 1.0, 0.82))
 	_create_label(base_region, "SCHOOL", Vector3(0, 11.5, -34), Color(0.9, 0.94, 1.0))
@@ -169,13 +222,6 @@ func _build_recovered_assembly_layout() -> void:
 	if glade.is_empty():
 		return
 
-	var grouped_material := _material(Color(0.95, 0.56, 0.18, 0.48))
-	var root_material := _material(Color(0.2, 0.72, 0.9, 0.48))
-	var building_material := _material(Color(0.72, 0.45, 0.24, 0.82))
-	var foliage_material := _material(Color(0.2, 0.66, 0.25, 0.82))
-	var rock_material := _material(Color(0.48, 0.52, 0.56, 0.82))
-	var character_material := _material(Color(0.86, 0.3, 0.72, 0.88))
-	var other_material := _material(Color(0.55, 0.4, 0.86, 0.82))
 	var anchor_heights := {}
 	var visible_count := 0
 	for anchor in glade.get("assembly_anchors", []):
@@ -189,19 +235,8 @@ func _build_recovered_assembly_layout() -> void:
 		)
 		anchor_heights[int(anchor.get("object_index", -1))] = source_position.y
 		var recovered_position := (source_position - SOURCE_LAYOUT_ORIGIN) * SOURCE_LAYOUT_SCALE
-		if Vector2(recovered_position.x, recovered_position.z).length() > 72.0:
+		if Vector2(recovered_position.x, recovered_position.z).length() > 125.0:
 			continue
-		var member_count := int(anchor.get("member_count", 0))
-		var marker_height := clampf(0.8 + sqrt(float(maxi(member_count, 1))) * 0.32, 1.0, 3.8)
-		recovered_position.y = marker_height * 0.5
-		_create_box(
-			recovered_layout,
-			"AssemblyAnchor_%04d" % int(anchor.get("object_index", visible_count)),
-			recovered_position,
-			Vector3(0.55, marker_height, 0.55),
-			grouped_material if bool(anchor.get("grouped", false)) else root_material,
-			false
-		)
 		visible_count += 1
 
 	var resolved_count := 0
@@ -215,80 +250,41 @@ func _build_recovered_assembly_layout() -> void:
 			float(source_values[0]), float(source_values[1]), float(source_values[2])
 		)
 		var recovered_position := (source_position - SOURCE_LAYOUT_ORIGIN) * SOURCE_LAYOUT_SCALE
-		if Vector2(recovered_position.x, recovered_position.z).length() > 72.0:
+		if Vector2(recovered_position.x, recovered_position.z).length() > 125.0:
 			continue
 		var source_url := str(placement.get("source_url", "")).to_lower()
-		var marker_material: Material = other_material
-		var proxy_size := Vector3(0.28, 0.28, 0.28)
-		if placement.get("kind", "") == "CHAR":
-			marker_material = character_material
-			proxy_size = Vector3(0.7, 1.8, 0.7)
-		elif "/foliage/" in source_url or "/plant" in source_url:
-			marker_material = foliage_material
-			proxy_size = Vector3(0.55, 1.8, 0.55)
-		elif "/rock/" in source_url:
-			marker_material = rock_material
-			proxy_size = Vector3(0.9, 0.65, 0.9)
-		elif "house" in source_url:
-			marker_material = building_material
-			proxy_size = Vector3(4.4, 3.2, 4.4)
-		elif "door" in source_url:
-			marker_material = building_material
-			proxy_size = Vector3(0.75, 1.9, 0.22)
-		elif "window" in source_url:
-			marker_material = building_material
-			proxy_size = Vector3(0.7, 0.8, 0.18)
-		elif "beam" in source_url:
-			marker_material = building_material
-			proxy_size = Vector3(0.28, 0.28, 2.3)
-		elif "chimney" in source_url:
-			marker_material = building_material
-			proxy_size = Vector3(0.75, 1.7, 0.75)
-		elif "dormer" in source_url:
-			marker_material = building_material
-			proxy_size = Vector3(1.2, 1.0, 1.0)
-		elif (
-			"fence" in source_url
-			or "wall" in source_url
-			or "column" in source_url
-		):
-			marker_material = building_material
-			proxy_size = Vector3(1.5, 1.2, 0.35)
-		var resolved_scale := clampf(float(placement.get("uniform_scale", 1.0)), 0.25, 2.5)
-		proxy_size *= resolved_scale
+		var resolved_scale := clampf(float(placement.get("uniform_scale", 1.0)), 0.45, 2.4)
 		var parent_y := float(
 			anchor_heights.get(int(placement.get("parent_assembly_index", -1)), source_position.y)
 		)
-		recovered_position.y = maxf(
-			proxy_size.y * 0.5,
-			(source_position.y - parent_y) * SOURCE_LAYOUT_SCALE + proxy_size.y * 0.5
-		)
-		_create_box(
+		recovered_position.y = maxf(0.0, (source_position.y - parent_y) * SOURCE_LAYOUT_SCALE)
+		prop_factory.create_from_source(
 			recovered_layout,
 			"ResolvedObject_%04d" % int(placement.get("object_index", resolved_count)),
+			source_url,
+			str(placement.get("kind", "")),
 			recovered_position,
-			proxy_size,
-			marker_material,
-			"house" in source_url
+			resolved_scale
 		)
 		resolved_count += 1
 	if visible_count > 0:
 		_create_label(
 			recovered_layout,
 			"RECOVERED LAYOUT: %d GROUPS / %d OBJECTS" % [visible_count, resolved_count],
-			Vector3(0, 7.0, 34),
-			Color(0.74, 0.92, 1.0)
+			Vector3(0, 7.0, 60),
+			Color(0.74, 0.92, 1.0),
+			false
 		)
 
 
 func _build_gameplay_slice() -> void:
 	var lep = QUEST_NPC_SCENE.instantiate()
-	lep.position = Vector3(27.5, 0.0, -8.5)
+	lep.position = _world_position(Vector3(8.0, 0.0, 5.0))
 	lep.message_requested.connect(message_requested.emit)
 	add_child(lep)
 	if not GameState.get_story_flag(&"first_shade_defeated"):
 		var shade = ENEMY_SCENE.instantiate()
-		shade.position = Vector3(20.0, 0.0, -18.0)
+		shade.position = _world_position(Vector3(18.0, 0.0, -5.0))
 		shade.message_requested.connect(message_requested.emit)
 		add_child(shade)
 	var barrier_material := _material(Color(0.72, 0.08, 0.04, 0.92))
@@ -308,9 +304,15 @@ func _build_gameplay_slice() -> void:
 
 
 func _build_school_region() -> void:
-	var path_material := _material(Color(0.55, 0.42, 0.24))
-	var campus_material := _material(Color(0.33, 0.5, 0.3))
-	var school_material := _material(Color(0.4, 0.46, 0.52))
+	var path_material := _material(
+		Color(0.55, 0.38, 0.24), "res://assets/textures/tiberius_sand.png", 0.16
+	)
+	var campus_material := _material(
+		Color(0.54, 0.82, 0.42), "res://assets/textures/glade_grass.png", 0.085
+	)
+	var school_material := _material(
+		Color(0.68, 0.76, 0.86), "res://assets/textures/castle_stone.png", 0.22
+	)
 	var awning_material := _material(Color(0.08, 0.62, 0.23))
 	_create_box(base_region, "SchoolApproach", Vector3(0, 0.03, -48), Vector3(7, 0.12, 38), path_material)
 	_create_box(base_region, "SchoolCourtyard", Vector3(0, 0.02, -58), Vector3(44, 0.1, 34), campus_material)
@@ -318,18 +320,40 @@ func _build_school_region() -> void:
 	_create_box(base_region, "SchoolEastWing", Vector3(17, 3, -60), Vector3(8, 6, 24), school_material)
 	_create_box(base_region, "GreenAwning", Vector3(0, 2.4, -43), Vector3(8, 0.35, 4), awning_material, false)
 	_create_label(base_region, "RAT BADGE", Vector3(0, 4.0, -43), Color(0.55, 1.0, 0.58))
+	for index in range(8):
+		var side := -1.0 if index % 2 == 0 else 1.0
+		prop_factory.create_window(
+			base_region,
+			"SchoolWindow_%02d" % index,
+			_world_position(Vector3(side * 12.8, 2.9, -48 - float(index / 2) * 7.5)),
+			1.25
+		)
+	for index in range(6):
+		prop_factory.create_lamp(
+			base_region,
+			"SchoolLamp_%02d" % index,
+			_world_position(Vector3(-8 + float(index % 2) * 16, 0, -42 - float(index / 2) * 14)),
+			1.0
+		)
+	for index in range(10):
+		prop_factory.create_flower(
+			base_region,
+			"SchoolFlower_%02d" % index,
+			_world_position(Vector3(-18 + float((index * 7) % 36), 0, -47 - float((index * 11) % 28))),
+			0.9 + float(index % 3) * 0.2
+		)
 
 	var instructor = SCHOOL_INSTRUCTOR_SCENE.instantiate()
-	instructor.position = Vector3(0, 0, -43)
+	instructor.position = _world_position(Vector3(0, 0, -43))
 	instructor.message_requested.connect(message_requested.emit)
 	add_child(instructor)
 
 	var transition := Area3D.new()
 	transition.name = "SchoolRegionTransition"
-	transition.position = Vector3(0, 1.5, -36)
+	transition.position = _world_position(Vector3(0, 1.5, -36))
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(12, 3, 2)
+	shape.size = _world_size(Vector3(12, 3, 2))
 	collision.shape = shape
 	transition.add_child(collision)
 	transition.body_entered.connect(_on_school_region_entered)
@@ -337,8 +361,73 @@ func _build_school_region() -> void:
 
 	if GameState.get_quest_state(&"rat_badge") == "active":
 		_spawn_school_rats()
+	_build_school_challenge_districts()
 	_build_remaining_badge_stations()
 	_build_final_school_challenge()
+
+
+func _build_school_challenge_districts() -> void:
+	var grass := _material(
+		Color(0.48, 0.78, 0.36), "res://assets/textures/glade_grass.png", 0.09
+	)
+	var stone := _material(
+		Color(0.62, 0.68, 0.78), "res://assets/textures/castle_stone.png", 0.22
+	)
+	var sand := _material(
+		Color(0.48, 0.38, 0.34), "res://assets/textures/tiberius_sand.png", 0.14
+	)
+	var cloud := _material(Color(0.76, 0.86, 0.96))
+	_create_box(base_region, "SchoolSpine", Vector3(0, 0.02, -122), Vector3(7, 0.1, 130), sand)
+	for z in [-64.0, -106.0, -150.0]:
+		_create_box(base_region, "DistrictCrossbar_%s" % z, Vector3(0, 0.025, z), Vector3(92, 0.1, 6), sand)
+	_create_box(base_region, "AcornGrove", Vector3(-34, 0.02, -72), Vector3(42, 0.12, 45), grass)
+	_create_box(base_region, "CloudMazeIsland", Vector3(34, 0.15, -72), Vector3(42, 0.4, 45), cloud)
+	_create_box(base_region, "MonsterArenaGround", Vector3(-46, 0.02, -114), Vector3(44, 0.12, 44), stone)
+	_create_box(base_region, "CaveDistrictGround", Vector3(46, 0.02, -114), Vector3(44, 0.12, 44), sand)
+	_create_box(base_region, "TowerDistrictGround", Vector3(-42, 0.02, -158), Vector3(40, 0.12, 40), cloud)
+	_create_box(base_region, "PetePathGround", Vector3(42, 0.02, -158), Vector3(40, 0.12, 40), grass)
+	_create_box(base_region, "FireCourtGround", Vector3(0, 0.02, -186), Vector3(52, 0.12, 32), stone)
+	for index in range(10):
+		prop_factory.create_tree(
+			base_region,
+			"AcornTree_%02d" % index,
+			_world_position(Vector3(-48 + float((index * 9) % 29), 0, -84 + float((index * 13) % 34))),
+			0.72 + float(index % 3) * 0.12
+		)
+	for index in range(12):
+		var row := index / 4
+		var column := index % 4
+		prop_factory.create_cloud(
+			base_region,
+			"CloudMazeWall_%02d" % index,
+			_world_position(Vector3(23 + column * 7, 0.65 + (index % 2) * 0.35, -86 + row * 9)),
+			1.25
+		)
+	for index in range(8):
+		prop_factory.create_fence(
+			base_region,
+			"ArenaFence_%02d" % index,
+			_world_position(Vector3(-62 + float(index % 4) * 10.5, 0, -132 + float(index / 4) * 35)),
+			1.2
+		)
+	for index in range(14):
+		prop_factory.create_rock(
+			base_region,
+			"CaveRock_%02d" % index,
+			_world_position(Vector3(30 + float((index * 11) % 34), 0, -132 + float((index * 17) % 38))),
+			1.1 + float(index % 4) * 0.3
+		)
+	for index in range(6):
+		prop_factory.create_lamp(
+			base_region,
+			"FireCourtLamp_%02d" % index,
+			_world_position(Vector3(-20 + float(index) * 8, 0, -193)),
+			1.15
+		)
+	_create_label(base_region, "ACORN GROVE", Vector3(-34, 7, -48), Color(0.82, 1.0, 0.62))
+	_create_label(base_region, "CLOUD MAZE", Vector3(34, 7, -48), Color(0.76, 0.9, 1.0))
+	_create_label(base_region, "MONSTER ARENA", Vector3(-46, 7, -92), Color(1.0, 0.58, 0.42))
+	_create_label(base_region, "UNDER-LAKE CAVE", Vector3(46, 7, -92), Color(0.7, 0.84, 1.0))
 
 
 func _build_remaining_badge_stations() -> void:
@@ -366,7 +455,7 @@ func _build_remaining_badge_stations() -> void:
 		station.badge_id = StringName(badge_id)
 		station.station_name = definitions[badge_id][0]
 		station.instruction = definitions[badge_id][1]
-		station.position = center
+		station.position = _world_position(center)
 		station.message_requested.connect(message_requested.emit)
 		station.challenge_requested.connect(_on_badge_challenge_requested)
 		add_child(station)
@@ -376,38 +465,39 @@ func _build_remaining_badge_stations() -> void:
 
 
 func _build_traversal_proxies() -> void:
-	var cloud_material := _material(Color(0.78, 0.88, 0.96))
+	var tower_center: Vector3 = BADGE_CENTERS["tower_badge"]
+	var path_center: Vector3 = BADGE_CENTERS["path_badge"]
 	for index in range(5):
-		_create_box(
+		prop_factory.create_cloud(
 			base_region,
 			"TowerStep_%02d" % index,
-			Vector3(-16 + index * 1.8, 0.5 + index * 0.8, -72),
-			Vector3(2.2, 1.0, 2.2),
-			cloud_material
+			_world_position(tower_center + Vector3(-8 + index * 3.0, 0.5 + index * 1.25, -10)),
+			0.72
 		)
 	for index in range(6):
-		_create_box(
+		prop_factory.create_cloud(
 			base_region,
 			"PathTile_%02d" % index,
-			Vector3(8 + index * 1.7, 0.35 + (index % 2) * 0.55, -73 - index * 1.8),
-			Vector3(1.4, 0.7, 1.4),
-			cloud_material
+			_world_position(path_center + Vector3(-8 + index * 3.2, 0.35 + (index % 2) * 0.7, -8 - index * 2.0)),
+			0.58
 		)
 
 
 func _build_final_school_challenge() -> void:
-	var arena_material := _material(Color(0.23, 0.28, 0.38))
-	_create_box(base_region, "FinalApproach", Vector3(0, 0.03, -85), Vector3(8, 0.12, 20), arena_material)
-	_create_box(base_region, "FinalArena", Vector3(0, 0.02, -96), Vector3(26, 0.1, 20), arena_material)
+	var arena_material := _material(
+		Color(0.44, 0.5, 0.64), "res://assets/textures/castle_stone.png", 0.22
+	)
+	_create_box(base_region, "FinalApproach", Vector3(0, 0.03, -199), Vector3(8, 0.12, 26), arena_material)
+	_create_box(base_region, "FinalArena", Vector3(0, 0.02, -216), Vector3(34, 0.1, 28), arena_material)
 	var door = FINAL_SCHOOL_DOOR_SCENE.instantiate()
-	door.position = Vector3(0, 0, -83)
+	door.position = _world_position(Vector3(0, 0, -197))
 	door.message_requested.connect(message_requested.emit)
 	door.challenge_requested.connect(_spawn_ins_kade)
 	add_child(door)
 	if GameState.get_quest_state(&"wings_final") == "active":
 		_spawn_ins_kade()
 	var return_portal = RETURN_PORTAL_SCENE.instantiate()
-	return_portal.position = Vector3(0, 0, -104)
+	return_portal.position = _world_position(Vector3(0, 0, -234))
 	return_portal.message_requested.connect(message_requested.emit)
 	return_portal.return_requested.connect(_return_to_attacked_glade)
 	add_child(return_portal)
@@ -417,12 +507,13 @@ func _spawn_ins_kade() -> void:
 	if GameState.get_story_flag(&"has_wings") or is_instance_valid(ins_kade):
 		return
 	ins_kade = INS_KADE_SCENE.instantiate()
-	ins_kade.position = Vector3(0, 0, -96)
+	ins_kade.position = _world_position(Vector3(0, 0, -216))
 	ins_kade.message_requested.connect(message_requested.emit)
 	add_child(ins_kade)
 
 
 func _return_to_attacked_glade() -> void:
+	_set_tiberius_atmosphere(false)
 	GameState.set_story_flag(&"glade_attacked", true)
 	if GameState.get_quest_state(&"attacked_return") == "locked":
 		GameState.set_quest_state(&"attacked_return", "active")
@@ -431,7 +522,7 @@ func _return_to_attacked_glade() -> void:
 	region_changed.emit(current_region_name)
 	var players := get_tree().get_nodes_in_group("player")
 	if not players.is_empty():
-		players[0].global_position = Vector3(0, 2.5, 9)
+		players[0].global_position = _world_position(Vector3(0, 2.5, 9))
 	message_requested.emit("It's not a moment too soon. Tiberius has attacked the village!")
 
 
@@ -442,17 +533,19 @@ func _ensure_attacked_act() -> void:
 	attacked_act.name = "AttackedGladeAct"
 	add_child(attacked_act)
 	var tal = TAL_SCENE.instantiate()
-	tal.position = Vector3(3, 0, 7)
+	tal.position = _world_position(Vector3(3, 0, 7))
 	tal.message_requested.connect(message_requested.emit)
 	tal.defense_requested.connect(_spawn_village_invaders)
 	attacked_act.add_child(tal)
 	var gur = GUR_SCENE.instantiate()
-	gur.position = Vector3(-2, 0, 8)
+	gur.position = _world_position(Vector3(-2, 0, 8))
 	attacked_act.add_child(gur)
 	if GameState.get_quest_state(&"village_defense") == "active":
 		_spawn_village_invaders()
 	if GameState.get_quest_state(&"defeat_cypher") == "active":
 		_spawn_cypher()
+	if GameState.get_story_flag(&"cypher_defeated"):
+		_spawn_tiberius_portal()
 
 
 func _spawn_village_invaders() -> void:
@@ -473,7 +566,7 @@ func _spawn_village_invaders() -> void:
 		invader.defeated_flag = &""
 		invader.defeat_message = ""
 		invader.max_health = 100
-		invader.position = positions[index]
+		invader.position = _world_position(positions[index])
 		invader.defeated.connect(_on_village_invader_defeated)
 		attacked_act.add_child(invader)
 		village_invaders.append(invader)
@@ -499,9 +592,250 @@ func _spawn_cypher() -> void:
 	if GameState.get_story_flag(&"cypher_defeated") or is_instance_valid(cypher):
 		return
 	cypher = CYPHER_SCENE.instantiate()
-	cypher.position = Vector3(24, 4.5, 8)
+	cypher.position = _world_position(Vector3(24, 4.5, 8))
 	cypher.message_requested.connect(message_requested.emit)
 	attacked_act.add_child(cypher)
+
+
+func _spawn_tiberius_portal() -> void:
+	if is_instance_valid(tiberius_portal):
+		return
+	if not is_instance_valid(attacked_act):
+		_ensure_attacked_act()
+	if is_instance_valid(tiberius_portal):
+		return
+	if not is_instance_valid(attacked_act):
+		return
+	tiberius_portal = TIBERIUS_PORTAL_SCENE.instantiate()
+	tiberius_portal.position = _world_position(Vector3(29, 4.5, 12))
+	tiberius_portal.message_requested.connect(message_requested.emit)
+	tiberius_portal.enter_requested.connect(_enter_tiberius_region)
+	attacked_act.add_child(tiberius_portal)
+
+
+func _build_tiberius_region() -> void:
+	tiberius_region = Node3D.new()
+	tiberius_region.name = "TiberiusTerritory"
+	add_child(tiberius_region)
+	var sand := _material(
+		Color(0.68, 0.68, 0.62), "res://assets/textures/tiberius_sand.png", 0.08
+	)
+	var palace_stone := _material(
+		Color(0.48, 0.42, 0.58), "res://assets/textures/castle_stone.png", 0.2
+	)
+	var void_material := _material(Color(0.16, 0.02, 0.2))
+	_create_box(
+		tiberius_region,
+		"TiberiusGround",
+		Vector3(260, -0.55, -10),
+		Vector3(150, 1, 190),
+		sand
+	)
+	for lane in [-38.0, 38.0]:
+		_create_box(
+			tiberius_region,
+			"VoidChannel_%s" % lane,
+			Vector3(260 + lane, -0.02, -8),
+			Vector3(9, 0.12, 175),
+			void_material,
+			false
+		)
+	_create_box(
+		tiberius_region,
+		"PalaceBack",
+		Vector3(260, 9.0, -112),
+		Vector3(72, 18, 7),
+		palace_stone
+	)
+	_create_box(
+		tiberius_region,
+		"PalaceWest",
+		Vector3(225, 9.0, -82),
+		Vector3(7, 18, 66),
+		palace_stone
+	)
+	_create_box(
+		tiberius_region,
+		"PalaceEast",
+		Vector3(295, 9.0, -82),
+		Vector3(7, 18, 66),
+		palace_stone
+	)
+	_create_box(
+		tiberius_region,
+		"PalaceDoorWest",
+		Vector3(244, 9.0, -55),
+		Vector3(25, 18, 7),
+		palace_stone
+	)
+	_create_box(
+		tiberius_region,
+		"PalaceDoorEast",
+		Vector3(276, 9.0, -55),
+		Vector3(25, 18, 7),
+		palace_stone
+	)
+	for index in range(10):
+		var side := -1.0 if index % 2 == 0 else 1.0
+		prop_factory.create_pillar(
+			tiberius_region,
+			"PalacePillar_%02d" % index,
+			_world_position(Vector3(260 + side * 27, 0, -52 - float(index / 2) * 13)),
+			2.35
+		)
+	for index in range(18):
+		var cliff_side := -1.0 if index % 2 == 0 else 1.0
+		var cliff_z := 74.0 - float(index / 2) * 20.0
+		prop_factory.create_rock(
+			tiberius_region,
+			"BoundaryCliff_%02d" % index,
+			_world_position(Vector3(260 + cliff_side * 63, 0, cliff_z)),
+			3.4 + float(index % 4) * 0.7
+		)
+	for index in range(14):
+		prop_factory.create_mushroom(
+			tiberius_region,
+			"GlowStalk_%02d" % index,
+			_world_position(Vector3(220 + float((index * 29) % 80), 0, 58 - float((index * 17) % 120))),
+			1.7 + float(index % 3) * 0.45
+		)
+	for index in range(20):
+		var x := 205.0 + float((index * 19) % 110)
+		var z := 78.0 - float((index * 31) % 175)
+		prop_factory.create_rock(
+			tiberius_region,
+			"TiberiusRock_%02d" % index,
+			_world_position(Vector3(x, 0, z)),
+			0.75 + float(index % 4) * 0.22
+		)
+	for index in range(12):
+		var prop_position := _world_position(
+			Vector3(238 + (index * 17) % 45, 0, 42 - (index * 23) % 78)
+		)
+		if index % 3 == 0:
+			prop_factory.create_barrel(
+				tiberius_region, "PalaceBarrel_%02d" % index, prop_position, 1.0
+			)
+		elif index % 3 == 1:
+			prop_factory.create_crate(
+				tiberius_region, "PalaceCrate_%02d" % index, prop_position, 1.05
+			)
+		else:
+			prop_factory.create_fence(
+				tiberius_region, "PalaceFence_%02d" % index, prop_position, 1.0
+			)
+	for index in range(6):
+		prop_factory.create_dungeon_piece(
+			tiberius_region,
+			"PalaceDungeonPiece_%02d" % index,
+			_world_position(Vector3(238 + float(index % 2) * 44, 0, -70 - float(index / 2) * 16)),
+			1.2
+		)
+	prop_factory.create_throne(
+		tiberius_region, "TiberiusThrone", _world_position(Vector3(260, 0, -108)), 1.75
+	)
+	for index in range(4):
+		prop_factory.create_brazier(
+			tiberius_region,
+			"PalaceBrazier_%02d" % index,
+			_world_position(Vector3(248 + float(index % 2) * 24, 0, -84 - float(index / 2) * 19)),
+			1.35
+		)
+	for index in range(4):
+		prop_factory.create_banner(
+			tiberius_region,
+			"PalaceBanner_%02d" % index,
+			_world_position(Vector3(239 + float(index % 2) * 42, 4.5, -79 - float(index / 2) * 28)),
+			1.55
+		)
+	_build_tiberius_sentries()
+	var key = TIBERIUS_KEY_SCENE.instantiate()
+	key.position = _world_position(Vector3(300, 0, -24))
+	key.message_requested.connect(message_requested.emit)
+	tiberius_region.add_child(key)
+	tiberius_door = TIBERIUS_DOOR_SCENE.instantiate()
+	tiberius_door.position = _world_position(Vector3(260, 0, -55))
+	tiberius_door.scale = Vector3(1.4, 1.8, 1.0)
+	tiberius_door.message_requested.connect(message_requested.emit)
+	tiberius_door.opened.connect(_spawn_tiberius)
+	tiberius_region.add_child(tiberius_door)
+	_create_label(
+		tiberius_region,
+		"AVOID THE GAZE — FIND THE HIDDEN KEY",
+		Vector3(260, 9, 68),
+		Color(0.94, 0.66, 1.0)
+	)
+	if GameState.get_story_flag(&"tiberius_door_open"):
+		_spawn_tiberius()
+
+
+func _build_tiberius_sentries() -> void:
+	var definitions := [
+		[Vector3(235, 0, 48), -0.4, 64.0, 0.75],
+		[Vector3(280, 0, 38), 2.4, 76.0, 0.62],
+		[Vector3(248, 0, 14), -1.2, 58.0, 0.95],
+		[Vector3(292, 0, -4), 2.7, 82.0, 0.7],
+		[Vector3(260, 0, -28), 0.0, 50.0, 1.1],
+	]
+	for index in range(definitions.size()):
+		var definition: Array = definitions[index]
+		var eye = SENTRY_EYE_SCENE.instantiate()
+		eye.name = "SentryEye_%02d" % index
+		eye.position = _world_position(definition[0])
+		eye.rotation.y = float(definition[1])
+		eye.scale = Vector3.ONE * 1.55
+		eye.scan_degrees = float(definition[2])
+		eye.scan_speed = float(definition[3])
+		eye.checkpoint_global = _world_position(TIBERIUS_CHECKPOINT)
+		eye.message_requested.connect(message_requested.emit)
+		tiberius_region.add_child(eye)
+
+
+func _enter_tiberius_region() -> void:
+	GameState.set_story_flag(&"tiberius_region_entered", true)
+	if GameState.get_quest_state(&"find_tiberius_key") == "locked":
+		GameState.set_quest_state(&"find_tiberius_key", "active")
+	current_region_name = "Tiberius's Lair"
+	_set_tiberius_atmosphere(true)
+	region_changed.emit(current_region_name)
+	var players := get_tree().get_nodes_in_group("player")
+	if not players.is_empty():
+		players[0].global_position = _world_position(TIBERIUS_ENTRY)
+		players[0].spawn_position = _world_position(TIBERIUS_ENTRY)
+	message_requested.emit("Grab the hidden key before the sentry eyes can catch a glimpse.")
+
+
+func _set_tiberius_atmosphere(enabled: bool) -> void:
+	if not is_instance_valid(world_environment) or world_environment.environment == null:
+		return
+	var environment := world_environment.environment
+	environment.background_color = Color(0.24, 0.15, 0.11) if enabled else Color(0.22, 0.52, 0.82)
+	environment.ambient_light_color = Color(0.5, 0.42, 0.38) if enabled else Color(0.65, 0.76, 0.9)
+	environment.ambient_light_energy = 0.62 if enabled else 0.75
+	environment.fog_enabled = enabled
+	environment.fog_light_color = Color(0.36, 0.24, 0.18)
+	environment.fog_density = 0.0035
+
+
+func _spawn_tiberius() -> void:
+	if not GameState.get_story_flag(&"tiberius_door_open"):
+		return
+	if GameState.get_story_flag(&"tiberius_defeated") or is_instance_valid(tiberius):
+		return
+	tiberius = TIBERIUS_SCENE.instantiate()
+	tiberius.position = _world_position(Vector3(260, 0, -99))
+	tiberius.message_requested.connect(message_requested.emit)
+	tiberius.defeated.connect(_on_tiberius_defeated)
+	tiberius_region.add_child(tiberius)
+
+
+func _on_tiberius_defeated(enemy_id: StringName) -> void:
+	if enemy_id != &"tiberius":
+		return
+	GameState.set_story_flag(&"campaign_complete", true)
+	message_requested.emit(
+		"Cloud Shifters restored the Glade. Campaign complete — Cadin, Gur, Lep, and Tal are safe."
+	)
 
 
 func _on_badge_challenge_requested(badge_id: StringName) -> void:
@@ -523,7 +857,9 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 			enemy.defeated_flag = &""
 			enemy.defeat_message = ""
 			enemy.max_health = 68 if key == "monster_badge" else 100
-			enemy.position = center + Vector3((index % 3 - 1) * 2.5, 0, -5 - (index / 3) * 3)
+			enemy.position = _world_position(
+				center + Vector3((index % 3 - 1) * 2.5, 0, -5 - (index / 3) * 3)
+			)
 			enemy.defeated.connect(_on_badge_enemy_defeated)
 			add_child(enemy)
 	else:
@@ -531,7 +867,7 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 			var token = CHALLENGE_TOKEN_SCENE.instantiate()
 			token.badge_id = badge_id
 			token.token_name = _badge_token_name(key)
-			token.position = _badge_token_position(key, center, index)
+			token.position = _world_position(_badge_token_position(key, center, index))
 			token.collected.connect(_on_badge_token_collected)
 			add_child(token)
 
@@ -546,9 +882,9 @@ func _badge_token_name(badge_id: String) -> String:
 
 func _badge_token_position(badge_id: String, center: Vector3, index: int) -> Vector3:
 	if badge_id == "tower_badge":
-		return Vector3(-8.8, 5.2, -72)
+		return center + Vector3(5.0, 6.2, -10)
 	if badge_id == "path_badge":
-		return Vector3(16.5, 2.0, -82)
+		return center + Vector3(9.0, 2.4, -18)
 	var angle := float(index) * 2.39996
 	var radius := 4.0 + float(index % 3) * 1.8
 	return center + Vector3(cos(angle) * radius, 0.65, sin(angle) * radius - 5.0)
@@ -583,6 +919,7 @@ func _on_school_region_entered(body: Node3D) -> void:
 	if not body.is_in_group("player") or not GameState.get_story_flag(&"gregor_defeated"):
 		return
 	if current_region_name != "Glade High School":
+		_set_tiberius_atmosphere(false)
 		current_region_name = "Glade High School"
 		region_changed.emit(current_region_name)
 		message_requested.emit(
@@ -602,7 +939,7 @@ func _spawn_school_rats() -> void:
 	var remaining := maxi(0, 7 - GameState.get_quest_progress(&"rat_badge"))
 	for index in range(remaining):
 		var rat = SCHOOL_RAT_SCENE.instantiate()
-		rat.position = positions[index]
+		rat.position = _world_position(positions[index])
 		rat.defeated.connect(_on_school_enemy_defeated)
 		add_child(rat)
 		school_rats.append(rat)
@@ -626,7 +963,7 @@ func _spawn_gregor() -> void:
 	if GameState.get_story_flag(&"gregor_defeated") or is_instance_valid(gregor):
 		return
 	gregor = GREGOR_SCENE.instantiate()
-	gregor.position = Vector3(7.0, 0.0, -20.0)
+	gregor.position = _world_position(Vector3(7.0, 0.0, -20.0))
 	gregor.message_requested.connect(message_requested.emit)
 	add_child(gregor)
 
@@ -643,19 +980,22 @@ func _apply_school_gate_state(open: bool) -> void:
 
 
 func _build_attacked_overlay() -> void:
-	var ash := _material(Color(0.17, 0.14, 0.13))
 	var danger := _material(Color(0.72, 0.16, 0.08))
 	for index in range(12):
 		var x := -16.0 + float((index * 7) % 32)
 		var z := -24.0 + float((index * 11) % 44)
-		_create_box(
-			attacked_overlay,
-			"Debris_%02d" % index,
-			Vector3(x, 0.35, z),
-			Vector3(1.4 + (index % 3), 0.7, 0.9),
-			ash,
-			false
-		)
+		if index % 3 == 0:
+			prop_factory.create_crate(
+				attacked_overlay, "DebrisCrate_%02d" % index, _world_position(Vector3(x, 0, z)), 0.85
+			)
+		elif index % 3 == 1:
+			prop_factory.create_rock(
+				attacked_overlay, "DebrisRock_%02d" % index, _world_position(Vector3(x, 0, z)), 0.7
+			)
+		else:
+			prop_factory.create_beam(
+				attacked_overlay, "DebrisBeam_%02d" % index, _world_position(Vector3(x, 0.18, z)), 0.75
+			)
 	_create_box(attacked_overlay, "BurningBarricade", Vector3(0, 1.0, -12), Vector3(8, 2, 1.2), danger)
 	_create_label(attacked_overlay, "GLADE ATTACKED", Vector3(0, 7.0, 8), Color(1.0, 0.36, 0.2))
 
@@ -666,24 +1006,27 @@ func _create_box(
 	position_value: Vector3,
 	size: Vector3,
 	material: Material,
-	with_collision := true
+	with_collision := true,
+	apply_world_scale := true
 ) -> Node3D:
+	var final_position := _world_position(position_value) if apply_world_scale else position_value
+	var final_size := _world_size(size) if apply_world_scale else size
 	var root: Node3D
 	if with_collision:
 		var body := StaticBody3D.new()
 		var collision := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = size
+		shape.size = final_size
 		collision.shape = shape
 		body.add_child(collision)
 		root = body
 	else:
 		root = Node3D.new()
 	root.name = box_name
-	root.position = position_value
+	root.position = final_position
 	var mesh_instance := MeshInstance3D.new()
 	var mesh := BoxMesh.new()
-	mesh.size = size
+	mesh.size = final_size
 	mesh_instance.mesh = mesh
 	mesh_instance.material_override = material
 	root.add_child(mesh_instance)
@@ -691,10 +1034,16 @@ func _create_box(
 	return root
 
 
-func _create_label(parent: Node3D, text: String, position_value: Vector3, color: Color) -> Label3D:
+func _create_label(
+	parent: Node3D,
+	text: String,
+	position_value: Vector3,
+	color: Color,
+	apply_world_scale := true
+) -> Label3D:
 	var label := Label3D.new()
 	label.text = text
-	label.position = position_value
+	label.position = _world_position(position_value) if apply_world_scale else position_value
 	label.font_size = 64
 	label.modulate = color
 	label.outline_size = 10
@@ -703,11 +1052,23 @@ func _create_label(parent: Node3D, text: String, position_value: Vector3, color:
 	return label
 
 
-func _material(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.82
+func _material(
+	color: Color, texture_path := "", uv_scale := 0.3
+) -> StandardMaterial3D:
+	var material := prop_factory.material("world_%s" % color, color, texture_path, uv_scale)
 	if color.a < 1.0:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return material
+
+
+func _world_position(position_value: Vector3) -> Vector3:
+	return Vector3(
+		position_value.x * WORLD_SPAN_SCALE,
+		position_value.y,
+		position_value.z * WORLD_SPAN_SCALE
+	)
+
+
+func _world_size(size: Vector3) -> Vector3:
+	return Vector3(size.x * WORLD_SPAN_SCALE, size.y, size.z * WORLD_SPAN_SCALE)

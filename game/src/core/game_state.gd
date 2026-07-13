@@ -4,7 +4,7 @@ signal story_flag_changed(flag_name: StringName, value: bool)
 signal progression_changed
 signal quest_changed(quest_id: StringName, state: String)
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const SAVE_PATH := "user://cloud_shifters_save.json"
 const SCHOOL_BADGE_TARGETS := {
 	"rat_badge": 7,
@@ -25,6 +25,11 @@ var story_flags: Dictionary = {
 	"has_wings": false,
 	"village_defended": false,
 	"cypher_defeated": false,
+	"tiberius_region_entered": false,
+	"tiberius_key_found": false,
+	"tiberius_door_open": false,
+	"tiberius_defeated": false,
+	"campaign_complete": false,
 }
 
 var quests: Dictionary = {
@@ -42,6 +47,9 @@ var quests: Dictionary = {
 	"attacked_return": "locked",
 	"village_defense": "locked",
 	"defeat_cypher": "locked",
+	"find_tiberius_key": "locked",
+	"unlock_tiberius_door": "locked",
+	"defeat_tiberius": "locked",
 }
 
 var quest_progress: Dictionary = {
@@ -82,6 +90,11 @@ func new_game() -> void:
 		"has_wings": false,
 		"village_defended": false,
 		"cypher_defeated": false,
+		"tiberius_region_entered": false,
+		"tiberius_key_found": false,
+		"tiberius_door_open": false,
+		"tiberius_defeated": false,
+		"campaign_complete": false,
 	}
 	quests = {
 		"help_lep": "not_started",
@@ -90,6 +103,9 @@ func new_game() -> void:
 		"attacked_return": "locked",
 		"village_defense": "locked",
 		"defeat_cypher": "locked",
+		"find_tiberius_key": "locked",
+		"unlock_tiberius_door": "locked",
+		"defeat_tiberius": "locked",
 	}
 	quest_progress = {"village_defense": 0}
 	_ensure_school_badges()
@@ -103,6 +119,8 @@ func new_game() -> void:
 		"gold": 0,
 		"inventory": [],
 	}
+	for key in story_flags:
+		story_flag_changed.emit(StringName(key), bool(story_flags[key]))
 	progression_changed.emit()
 
 
@@ -206,6 +224,13 @@ func load_game() -> Error:
 	story_flags["has_wings"] = bool(story_flags.get("has_wings", false))
 	story_flags["village_defended"] = bool(story_flags.get("village_defended", false))
 	story_flags["cypher_defeated"] = bool(story_flags.get("cypher_defeated", false))
+	story_flags["tiberius_region_entered"] = bool(
+		story_flags.get("tiberius_region_entered", false)
+	)
+	story_flags["tiberius_key_found"] = bool(story_flags.get("tiberius_key_found", false))
+	story_flags["tiberius_door_open"] = bool(story_flags.get("tiberius_door_open", false))
+	story_flags["tiberius_defeated"] = bool(story_flags.get("tiberius_defeated", false))
+	story_flags["campaign_complete"] = bool(story_flags.get("campaign_complete", false))
 	quests = parsed.get(
 		"quests", {"help_lep": "not_started", "clear_school_road": "locked"}
 	).duplicate(true)
@@ -214,6 +239,9 @@ func load_game() -> Error:
 	quests["attacked_return"] = str(quests.get("attacked_return", "locked"))
 	quests["village_defense"] = str(quests.get("village_defense", "locked"))
 	quests["defeat_cypher"] = str(quests.get("defeat_cypher", "locked"))
+	quests["find_tiberius_key"] = str(quests.get("find_tiberius_key", "locked"))
+	quests["unlock_tiberius_door"] = str(quests.get("unlock_tiberius_door", "locked"))
+	quests["defeat_tiberius"] = str(quests.get("defeat_tiberius", "locked"))
 	quest_progress = parsed.get("quest_progress", {"rat_badge": 0}).duplicate(true)
 	quest_progress["village_defense"] = int(quest_progress.get("village_defense", 0))
 	_ensure_school_badges()

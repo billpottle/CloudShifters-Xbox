@@ -4,7 +4,7 @@ signal interaction_target_changed(prompt: String)
 signal health_changed(current: int, maximum: int)
 signal message_requested(message: String)
 
-@export var move_speed := 7.0
+@export var move_speed := 8.5
 @export var acceleration := 24.0
 @export var jump_velocity := 8.0
 @export var mouse_sensitivity := 0.0025

@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/combat/enemy.gd" id="1_enemy"]
 
@@ -6,13 +6,37 @@
 radius = 0.38
 height = 0.75
 
-[sub_resource type="CapsuleMesh" id="RatMesh"]
-radius = 0.38
-height = 0.75
+[sub_resource type="SphereMesh" id="RatBody"]
+radius = 0.5
+height = 1.0
+radial_segments = 9
+rings = 5
+
+[sub_resource type="SphereMesh" id="RatHead"]
+radius = 0.5
+height = 1.0
+radial_segments = 9
+rings = 5
+
+[sub_resource type="CylinderMesh" id="RatTail"]
+top_radius = 0.035
+bottom_radius = 0.07
+height = 1.05
+radial_segments = 6
 
 [sub_resource type="StandardMaterial3D" id="RatMaterial"]
 albedo_color = Color(0.34, 0.27, 0.2, 1)
 roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="RatEarMaterial"]
+albedo_color = Color(0.68, 0.34, 0.38, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="RatEyeMaterial"]
+albedo_color = Color(0.04, 0.01, 0.01, 1)
+emission_enabled = true
+emission = Color(0.48, 0.02, 0.01, 1)
+emission_energy_multiplier = 1.4
 
 [node name="GiantRat" type="CharacterBody3D"]
 script = ExtResource("1_enemy")
@@ -29,11 +53,53 @@ defeat_message = ""
 position = Vector3(0, 0.375, 0)
 shape = SubResource("RatShape")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.375, 0)
-rotation = Vector3(0, 0, 1.5708)
-mesh = SubResource("RatMesh")
+[node name="Body" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.4, 0.08)
+scale = Vector3(0.44, 0.38, 0.72)
+mesh = SubResource("RatBody")
 material_override = SubResource("RatMaterial")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.48, -0.58)
+scale = Vector3(0.34, 0.32, 0.42)
+mesh = SubResource("RatHead")
+material_override = SubResource("RatMaterial")
+
+[node name="Snout" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.42, -0.92)
+scale = Vector3(0.18, 0.15, 0.24)
+mesh = SubResource("RatHead")
+material_override = SubResource("RatEarMaterial")
+
+[node name="LeftEar" type="MeshInstance3D" parent="."]
+position = Vector3(-0.22, 0.76, -0.58)
+scale = Vector3(0.15, 0.2, 0.08)
+mesh = SubResource("RatHead")
+material_override = SubResource("RatEarMaterial")
+
+[node name="RightEar" type="MeshInstance3D" parent="."]
+position = Vector3(0.22, 0.76, -0.58)
+scale = Vector3(0.15, 0.2, 0.08)
+mesh = SubResource("RatHead")
+material_override = SubResource("RatEarMaterial")
+
+[node name="LeftEye" type="MeshInstance3D" parent="."]
+position = Vector3(-0.13, 0.55, -0.91)
+scale = Vector3(0.045, 0.045, 0.045)
+mesh = SubResource("RatHead")
+material_override = SubResource("RatEyeMaterial")
+
+[node name="RightEye" type="MeshInstance3D" parent="."]
+position = Vector3(0.13, 0.55, -0.91)
+scale = Vector3(0.045, 0.045, 0.045)
+mesh = SubResource("RatHead")
+material_override = SubResource("RatEyeMaterial")
+
+[node name="Tail" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.38, 0.78)
+rotation = Vector3(1.5708, 0, 0)
+mesh = SubResource("RatTail")
+material_override = SubResource("RatEarMaterial")
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 1.15, 0)
