@@ -15,6 +15,10 @@ const BADGE_STATION_SCENE := preload("res://src/interaction/badge_station.tscn")
 const CHALLENGE_TOKEN_SCENE := preload("res://src/interaction/challenge_token.tscn")
 const FINAL_SCHOOL_DOOR_SCENE := preload("res://src/interaction/final_school_door.tscn")
 const INS_KADE_SCENE := preload("res://src/combat/ins_kade.tscn")
+const RETURN_PORTAL_SCENE := preload("res://src/interaction/return_portal.tscn")
+const TAL_SCENE := preload("res://src/interaction/tal_npc.tscn")
+const GUR_SCENE := preload("res://src/companion/gur.tscn")
+const CYPHER_SCENE := preload("res://src/combat/cypher.tscn")
 const BADGE_CENTERS := {
 	"acorn_badge": Vector3(-11, 0, -47),
 	"wrath_egg_badge": Vector3(11, 0, -47),
@@ -36,6 +40,9 @@ var gregor: Node3D
 var school_rats: Array[Node] = []
 var spawned_badge_challenges: Dictionary = {}
 var ins_kade: Node3D
+var attacked_act: Node3D
+var cypher: Node3D
+var village_invaders: Array[Node] = []
 
 
 func _ready() -> void:
@@ -56,6 +63,9 @@ func _ready() -> void:
 	_build_attacked_overlay()
 	_apply_story_state(GameState.get_story_flag("glade_attacked"))
 	_apply_school_gate_state(GameState.get_story_flag(&"gregor_defeated"))
+	if GameState.get_story_flag(&"glade_attacked"):
+		_ensure_attacked_act()
+		current_region_name = "Glade Attacked"
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
 	GameState.quest_changed.connect(_on_quest_changed)
 
@@ -83,6 +93,10 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 		_spawn_school_rats()
 	elif state == "active" and String(quest_id) in BADGE_CENTERS:
 		_spawn_badge_challenge(quest_id)
+	elif quest_id == &"village_defense" and state == "active":
+		_spawn_village_invaders()
+	elif quest_id == &"defeat_cypher" and state == "active":
+		_spawn_cypher()
 
 
 func _apply_story_state(attacked: bool) -> void:
@@ -392,6 +406,11 @@ func _build_final_school_challenge() -> void:
 	add_child(door)
 	if GameState.get_quest_state(&"wings_final") == "active":
 		_spawn_ins_kade()
+	var return_portal = RETURN_PORTAL_SCENE.instantiate()
+	return_portal.position = Vector3(0, 0, -104)
+	return_portal.message_requested.connect(message_requested.emit)
+	return_portal.return_requested.connect(_return_to_attacked_glade)
+	add_child(return_portal)
 
 
 func _spawn_ins_kade() -> void:
@@ -401,6 +420,88 @@ func _spawn_ins_kade() -> void:
 	ins_kade.position = Vector3(0, 0, -96)
 	ins_kade.message_requested.connect(message_requested.emit)
 	add_child(ins_kade)
+
+
+func _return_to_attacked_glade() -> void:
+	GameState.set_story_flag(&"glade_attacked", true)
+	if GameState.get_quest_state(&"attacked_return") == "locked":
+		GameState.set_quest_state(&"attacked_return", "active")
+	_ensure_attacked_act()
+	current_region_name = "Glade Attacked"
+	region_changed.emit(current_region_name)
+	var players := get_tree().get_nodes_in_group("player")
+	if not players.is_empty():
+		players[0].global_position = Vector3(0, 2.5, 9)
+	message_requested.emit("It's not a moment too soon. Tiberius has attacked the village!")
+
+
+func _ensure_attacked_act() -> void:
+	if is_instance_valid(attacked_act):
+		return
+	attacked_act = Node3D.new()
+	attacked_act.name = "AttackedGladeAct"
+	add_child(attacked_act)
+	var tal = TAL_SCENE.instantiate()
+	tal.position = Vector3(3, 0, 7)
+	tal.message_requested.connect(message_requested.emit)
+	tal.defense_requested.connect(_spawn_village_invaders)
+	attacked_act.add_child(tal)
+	var gur = GUR_SCENE.instantiate()
+	gur.position = Vector3(-2, 0, 8)
+	attacked_act.add_child(gur)
+	if GameState.get_quest_state(&"village_defense") == "active":
+		_spawn_village_invaders()
+	if GameState.get_quest_state(&"defeat_cypher") == "active":
+		_spawn_cypher()
+
+
+func _spawn_village_invaders() -> void:
+	_ensure_attacked_act()
+	village_invaders = village_invaders.filter(
+		func(invader: Node) -> bool: return is_instance_valid(invader)
+	)
+	if not village_invaders.is_empty():
+		return
+	var positions := [
+		Vector3(-12, 0, 2), Vector3(10, 0, 1), Vector3(-9, 0, -12),
+		Vector3(11, 0, -14), Vector3(0, 0, -20),
+	]
+	var remaining := maxi(0, 5 - GameState.get_quest_progress(&"village_defense"))
+	for index in range(remaining):
+		var invader = ENEMY_SCENE.instantiate()
+		invader.enemy_id = &"glade_invader"
+		invader.defeated_flag = &""
+		invader.defeat_message = ""
+		invader.max_health = 100
+		invader.position = positions[index]
+		invader.defeated.connect(_on_village_invader_defeated)
+		attacked_act.add_child(invader)
+		village_invaders.append(invader)
+
+
+func _on_village_invader_defeated(enemy_id: StringName) -> void:
+	if enemy_id != &"glade_invader" or GameState.get_quest_state(&"village_defense") != "active":
+		return
+	var progress := mini(5, GameState.get_quest_progress(&"village_defense") + 1)
+	GameState.set_quest_progress(&"village_defense", progress)
+	if progress >= 5:
+		GameState.set_story_flag(&"village_defended", true)
+		GameState.set_quest_state(&"village_defense", "complete")
+		GameState.set_quest_state(&"defeat_cypher", "active")
+		GameState.add_experience(150)
+		message_requested.emit("Glade is secure. Cypher waits on the mountain and guards Tiberius's portal.")
+	else:
+		message_requested.emit("Village attackers defeated: %d / 5" % progress)
+
+
+func _spawn_cypher() -> void:
+	_ensure_attacked_act()
+	if GameState.get_story_flag(&"cypher_defeated") or is_instance_valid(cypher):
+		return
+	cypher = CYPHER_SCENE.instantiate()
+	cypher.position = Vector3(24, 4.5, 8)
+	cypher.message_requested.connect(message_requested.emit)
+	attacked_act.add_child(cypher)
 
 
 func _on_badge_challenge_requested(badge_id: StringName) -> void:

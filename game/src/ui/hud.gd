@@ -165,6 +165,18 @@ func _update_quest(_quest_id: StringName, state: String) -> void:
 			_:
 				quest_label.text = "Objective complete: Help Lep"
 		return
+	if GameState.get_story_flag(&"glade_attacked"):
+		if GameState.get_quest_state(&"attacked_return") == "active":
+			quest_label.text = "Objective: Find Tal in the attacked village"
+		elif GameState.get_quest_state(&"village_defense") == "active":
+			quest_label.text = "VILLAGE ATTACKERS: %d / 5" % GameState.get_quest_progress(
+				&"village_defense"
+			)
+		elif GameState.get_quest_state(&"defeat_cypher") == "active":
+			quest_label.text = "Objective: Defeat Cypher and open Tiberius's portal"
+		elif GameState.get_story_flag(&"cypher_defeated"):
+			quest_label.text = "The purple portal is open"
+		return
 	var active_badge := ""
 	for badge_id in GameState.SCHOOL_BADGE_TARGETS:
 		if GameState.get_quest_state(StringName(badge_id)) == "active":
@@ -179,6 +191,10 @@ func _update_quest(_quest_id: StringName, state: String) -> void:
 			target,
 			badge_count,
 		]
+	elif GameState.get_quest_state(&"wings_final") == "active":
+		quest_label.text = "Final Challenge: Defeat Ins Kade"
+	elif GameState.get_story_flag(&"has_wings"):
+		quest_label.text = "Wings earned: Return to Glade through the purple portal"
 	elif badge_count >= 8:
 		quest_label.text = "All 8 trophies activated: Enter the big green door"
 	else:

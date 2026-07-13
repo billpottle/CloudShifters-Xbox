@@ -65,6 +65,12 @@ wings, hold `Shift` or the controller right bumper to fly.
 
 For development, append `-- --school-preview` to the Godot command to begin at
 the connected school campus without playing through the Glade opening first.
+Use `-- --attacked-preview` to inspect the attacked-Glade story state, wings,
+Tal, and Gur.
+
+Named cast members now use original modular low-poly character models with
+separate faces, hair, clothing, limbs, armguards, wings, and animation hooks.
+Gur uses a dedicated small-dragon model with horns, legs, wings, and a tail.
 
 See [docs/architecture.md](docs/architecture.md) for the unified-world and open
 content design, and [docs/project-spark-format.md](docs/project-spark-format.md)

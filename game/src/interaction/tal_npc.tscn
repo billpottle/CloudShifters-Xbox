@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://src/interaction/tal_npc.gd" id="1_tal"]
+[ext_resource type="PackedScene" path="res://src/characters/humanoid_visual.tscn" id="2_visual"]
 
 [sub_resource type="CapsuleShape3D" id="TalShape"]
 radius = 0.48
@@ -22,9 +23,17 @@ position = Vector3(0, 0.95, 0)
 shape = SubResource("TalShape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+visible = false
 position = Vector3(0, 0.95, 0)
 mesh = SubResource("TalMesh")
 material_override = SubResource("TalMaterial")
+
+[node name="Visual" parent="." instance=ExtResource("2_visual")]
+skin_color = Color(0.68, 0.46, 0.32, 1)
+hair_color = Color(0.12, 0.07, 0.04, 1)
+tunic_color = Color(0.1, 0.32, 0.72, 1)
+accent_color = Color(0.42, 0.72, 0.94, 1)
+broadness = 1.08
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 2.35, 0)
@@ -32,4 +41,3 @@ text = "TAL"
 font_size = 44
 outline_size = 8
 billboard = 1
-

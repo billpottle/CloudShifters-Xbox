@@ -46,6 +46,9 @@ func _physics_process(delta: float) -> void:
 		velocity.x = 0
 		velocity.z = 0
 		if attack_cooldown <= 0.0 and player.has_method("take_damage"):
+			var visual := get_node_or_null("Visual")
+			if visual != null and visual.has_method("play_attack"):
+				visual.play_attack()
 			player.take_damage(damage)
 			attack_cooldown = 1.1
 	else:

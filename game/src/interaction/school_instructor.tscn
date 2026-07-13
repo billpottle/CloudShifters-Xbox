@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://src/interaction/school_instructor.gd" id="1_instructor"]
+[ext_resource type="PackedScene" path="res://src/characters/humanoid_visual.tscn" id="2_visual"]
 
 [sub_resource type="CapsuleShape3D" id="InstructorShape"]
 radius = 0.48
@@ -22,9 +23,16 @@ position = Vector3(0, 0.95, 0)
 shape = SubResource("InstructorShape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+visible = false
 position = Vector3(0, 0.95, 0)
 mesh = SubResource("InstructorMesh")
 material_override = SubResource("InstructorMaterial")
+
+[node name="Visual" parent="." instance=ExtResource("2_visual")]
+hair_color = Color(0.3, 0.16, 0.06, 1)
+tunic_color = Color(0.06, 0.52, 0.18, 1)
+trouser_color = Color(0.16, 0.24, 0.15, 1)
+accent_color = Color(0.78, 0.92, 0.38, 1)
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 2.35, 0)

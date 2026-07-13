@@ -54,3 +54,15 @@ remains available.
   systems rather than scripts tied to a specific source level.
 - Web and desktop releases share gameplay code. Rendering quality can scale by
   platform while the Compatibility renderer remains the baseline.
+
+## Character art layer
+
+Named characters use an original modular low-poly rig assembled from open,
+text-native Godot resources. The rig separates the head, face, hair, torso,
+arms, hands, legs, boots, clothing accents, armguard, and feathered wings, with
+shared idle, walk, attack, and wing-flap animation hooks. Palette, scale, and
+body proportions create distinct cast members without proprietary Spark models.
+
+The visual node is deliberately separate from collision and gameplay scripts.
+It can therefore be replaced later by a Blender-authored glTF rig without
+rewriting movement, combat, quests, saves, or AI.

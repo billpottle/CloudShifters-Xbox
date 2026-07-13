@@ -68,6 +68,11 @@ var player: Dictionary = {
 }
 
 
+func _ready() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		load_game()
+
+
 func new_game() -> void:
 	story_flags = {
 		"glade_attacked": false,

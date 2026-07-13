@@ -1,20 +1,11 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://src/companion/gur.gd" id="1_gur"]
+[ext_resource type="PackedScene" path="res://src/characters/dragon_visual.tscn" id="2_dragon"]
 
 [sub_resource type="CapsuleShape3D" id="GurShape"]
 radius = 0.42
 height = 1.05
-
-[sub_resource type="CapsuleMesh" id="GurMesh"]
-radius = 0.42
-height = 1.05
-
-[sub_resource type="StandardMaterial3D" id="GurMaterial"]
-albedo_color = Color(0.92, 0.32, 0.08, 1)
-emission_enabled = true
-emission = Color(0.42, 0.08, 0.01, 1)
-emission_energy_multiplier = 0.45
 
 [node name="Gur" type="CharacterBody3D"]
 script = ExtResource("1_gur")
@@ -23,11 +14,7 @@ script = ExtResource("1_gur")
 position = Vector3(0, 0.525, 0)
 shape = SubResource("GurShape")
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-position = Vector3(0, 0.525, 0)
-rotation = Vector3(0, 0, 1.5708)
-mesh = SubResource("GurMesh")
-material_override = SubResource("GurMaterial")
+[node name="Visual" parent="." instance=ExtResource("2_dragon")]
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 1.45, 0)

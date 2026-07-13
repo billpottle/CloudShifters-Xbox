@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://src/interaction/badge_station.gd" id="1_station"]
+[ext_resource type="PackedScene" path="res://src/characters/humanoid_visual.tscn" id="2_visual"]
 
 [sub_resource type="CapsuleShape3D" id="StationShape"]
 radius = 0.46
@@ -22,9 +23,16 @@ position = Vector3(0, 0.925, 0)
 shape = SubResource("StationShape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+visible = false
 position = Vector3(0, 0.925, 0)
 mesh = SubResource("StationMesh")
 material_override = SubResource("StationMaterial")
+
+[node name="Visual" parent="." instance=ExtResource("2_visual")]
+skin_color = Color(0.74, 0.52, 0.34, 1)
+hair_color = Color(0.16, 0.09, 0.04, 1)
+tunic_color = Color(0.04, 0.5, 0.16, 1)
+accent_color = Color(0.68, 0.9, 0.24, 1)
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 2.3, 0)
@@ -32,4 +40,3 @@ text = "BADGE INSTRUCTOR"
 font_size = 36
 outline_size = 8
 billboard = 1
-

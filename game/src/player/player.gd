@@ -14,7 +14,7 @@ signal message_requested(message: String)
 @onready var visuals: Node3D = $Visuals
 @onready var camera_yaw: Node3D = $CameraYaw
 @onready var spring_arm: SpringArm3D = $CameraYaw/SpringArm3D
-@onready var wings: Node3D = $Visuals/Wings
+@onready var wings: Node3D = $Visuals
 
 var gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 18.0))
 var current_interactable: Node
@@ -95,7 +95,7 @@ func _on_story_flag_changed(flag_name: StringName, value: bool) -> void:
 
 
 func _update_wings(visible: bool) -> void:
-	wings.visible = visible
+	wings.set_wings_visible(visible)
 
 
 func _update_interaction_target() -> void:
@@ -121,6 +121,7 @@ func _attack() -> void:
 	if attack_cooldown > 0.0:
 		return
 	attack_cooldown = 0.45
+	visuals.play_attack()
 	var nearest: Node
 	var nearest_distance := 2.8
 	for candidate in get_tree().get_nodes_in_group("enemy"):

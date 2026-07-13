@@ -1,6 +1,7 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://src/interaction/quest_npc.gd" id="1_npc"]
+[ext_resource type="PackedScene" path="res://src/characters/humanoid_visual.tscn" id="2_visual"]
 
 [sub_resource type="CapsuleShape3D" id="NpcShape"]
 radius = 0.45
@@ -22,9 +23,17 @@ position = Vector3(0, 0.9, 0)
 shape = SubResource("NpcShape")
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+visible = false
 position = Vector3(0, 0.9, 0)
 mesh = SubResource("NpcMesh")
 material_override = SubResource("NpcMaterial")
+
+[node name="Visual" parent="." instance=ExtResource("2_visual")]
+hair_color = Color(0.52, 0.28, 0.08, 1)
+tunic_color = Color(0.75, 0.5, 0.08, 1)
+trouser_color = Color(0.2, 0.28, 0.18, 1)
+accent_color = Color(0.92, 0.8, 0.32, 1)
+character_scale = 0.92
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 2.25, 0)
@@ -32,4 +41,3 @@ text = "LEP"
 font_size = 48
 outline_size = 8
 billboard = 1
-

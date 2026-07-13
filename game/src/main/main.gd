@@ -18,6 +18,8 @@ func _ready() -> void:
 		call_deferred("_run_smoke_test")
 	elif "--school-preview" in OS.get_cmdline_user_args():
 		call_deferred("_run_school_preview")
+	elif "--attacked-preview" in OS.get_cmdline_user_args():
+		call_deferred("_run_attacked_preview")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -38,15 +40,19 @@ func _run_smoke_test() -> void:
 	await get_tree().process_frame
 	var player_nodes := get_tree().get_nodes_in_group("player")
 	var source_region_count := _read_source_region_count()
+	var character_part_count: int = player.visuals.get_child_count()
 	var result := {
 		"project": ProjectSettings.get_setting("application/config/name"),
 		"player_count": player_nodes.size(),
 		"region": world.current_region_name,
 		"glade_attacked": GameState.get_story_flag("glade_attacked"),
 		"source_region_count": source_region_count,
+		"character_part_count": character_part_count,
 	}
 	print("CLOUD_SHIFTERS_SMOKE ", JSON.stringify(result))
-	get_tree().quit(0 if player_nodes.size() == 1 and source_region_count == 4 else 1)
+	get_tree().quit(
+		0 if player_nodes.size() == 1 and source_region_count == 4 and character_part_count >= 7 else 1
+	)
 
 
 func _read_source_region_count() -> int:
@@ -158,8 +164,87 @@ func _run_gameplay_smoke_test() -> void:
 			GameState.get_story_flag(&"has_wings")
 			and GameState.get_quest_state(&"wings_final") == "complete"
 			and int(GameState.player.get("experience", 0)) == 1000
-			and player.wings.visible
+			and player.wings.show_wings
 		)
+	var return_portal: Node
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "ReturnPortal":
+				return_portal = candidate
+				break
+		passed = is_instance_valid(return_portal)
+	if passed:
+		return_portal.interact(player)
+		passed = (
+			GameState.get_story_flag(&"glade_attacked")
+			and GameState.get_quest_state(&"attacked_return") == "active"
+			and world.current_region_name == "Glade Attacked"
+		)
+	var tal: Node
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "Tal":
+				tal = candidate
+				break
+		passed = is_instance_valid(tal)
+	if passed:
+		tal.interact(player)
+		passed = GameState.get_quest_state(&"village_defense") == "active"
+	var invaders_defeated := 0
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"glade_invader":
+				candidate.take_damage(1000)
+				invaders_defeated += 1
+		passed = (
+			invaders_defeated == 5
+			and GameState.get_story_flag(&"village_defended")
+			and GameState.get_quest_state(&"defeat_cypher") == "active"
+		)
+	var cypher_node: Node
+	var cypher_phase_passed := false
+	var persistence_passed := false
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"cypher":
+				cypher_node = candidate
+				break
+		passed = is_instance_valid(cypher_node)
+	if passed:
+		var health_before: int = cypher_node.health
+		cypher_node.summon_gins()
+		cypher_node.take_damage(100)
+		cypher_phase_passed = cypher_node.invulnerable and cypher_node.health == health_before
+		var gins_defeated := 0
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"cypher_gin":
+				candidate.take_damage(1000)
+				gins_defeated += 1
+		cypher_phase_passed = (
+			cypher_phase_passed and gins_defeated == 2 and not cypher_node.invulnerable
+		)
+		cypher_node.take_damage(1000)
+		passed = (
+			cypher_phase_passed
+			and GameState.get_story_flag(&"cypher_defeated")
+			and GameState.get_quest_state(&"defeat_cypher") == "complete"
+			and int(GameState.player.get("experience", 0)) == 1450
+		)
+	if passed:
+		var save_error := GameState.save_game()
+		GameState.new_game()
+		var load_error := GameState.load_game()
+		persistence_passed = (
+			save_error == OK
+			and load_error == OK
+			and GameState.get_story_flag(&"cypher_defeated")
+			and GameState.get_story_flag(&"has_wings")
+			and GameState.get_school_badge_count() == 8
+			and GameState.get_quest_state(&"defeat_cypher") == "complete"
+			and int(GameState.player.get("experience", 0)) == 1450
+		)
+		passed = persistence_passed
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
 	print(
 		"CLOUD_SHIFTERS_GAMEPLAY_SMOKE ",
 		JSON.stringify(
@@ -171,6 +256,9 @@ func _run_gameplay_smoke_test() -> void:
 				"rats_defeated": rats_defeated,
 				"badges": GameState.get_school_badge_count(),
 				"wings": GameState.get_story_flag(&"has_wings"),
+				"invaders_defeated": invaders_defeated,
+				"cypher_phase": cypher_phase_passed,
+				"persistence": persistence_passed,
 			}
 		)
 	)
@@ -185,6 +273,16 @@ func _run_school_preview() -> void:
 	GameState.set_story_flag(&"gregor_defeated", true)
 	player.global_position = Vector3(0, 2.5, -39)
 	world._on_school_region_entered(player)
+
+
+func _run_attacked_preview() -> void:
+	await get_tree().process_frame
+	GameState.new_game()
+	GameState.set_quest_state(&"help_lep", "complete")
+	GameState.set_quest_state(&"clear_school_road", "complete")
+	GameState.set_story_flag(&"gregor_defeated", true)
+	GameState.set_story_flag(&"has_wings", true)
+	world._return_to_attacked_glade()
 
 
 func _ensure_input_map() -> void:
