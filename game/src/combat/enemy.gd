@@ -58,6 +58,9 @@ func _physics_process(delta: float) -> void:
 
 
 func take_damage(amount: int) -> void:
+	if amount > 0 and health > 0:
+		var pitch_variation := float(abs(String(enemy_id).hash()) % 7) * 0.012
+		AudioManager.play_sfx("enemy_hit", 0.96 + pitch_variation)
 	health = maxi(0, health - maxi(amount, 0))
 	_update_health_label()
 	if health <= 0:

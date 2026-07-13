@@ -18,6 +18,7 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: int) -> void:
 	if invulnerable:
+		AudioManager.play_sfx("locked", 0.78, -1.0)
 		return
 	super.take_damage(amount)
 
@@ -26,6 +27,7 @@ func summon_gins() -> void:
 	if invulnerable or health <= 0:
 		return
 	invulnerable = true
+	AudioManager.play_sfx("portal", 0.82, 1.0)
 	active_gins = 2
 	$Visual.set_silver(true)
 	$Health.text = "INVULNERABLE"

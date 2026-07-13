@@ -22,8 +22,10 @@ func interact(_player: Node) -> void:
 		return
 	var badges := GameState.get_school_badge_count()
 	if badges < 8:
+		AudioManager.play_sfx("locked")
 		message_requested.emit("Master Tripharin: You still need %d more badges." % (8 - badges))
 		return
+	AudioManager.play_sfx("gate_open", 1.0, 1.0)
 	GameState.set_quest_state(&"wings_final", "active")
 	_open()
 	challenge_requested.emit()
@@ -35,4 +37,3 @@ func _open() -> void:
 	$Door.visible = false
 	$CollisionShape3D.set_deferred("disabled", true)
 	$Label.text = "FINAL CHALLENGE OPEN"
-

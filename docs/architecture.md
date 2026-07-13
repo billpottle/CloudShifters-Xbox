@@ -72,6 +72,54 @@ stable so individual pieces can later be replaced with Blender-authored glTF
 models without changing recovered placement data, quests, collision triggers,
 or save state.
 
+## Terrain and camera layer
+
+`TerrainFactory` builds reusable triangulated heightfields, organic ground
+patches, and Catmull-Rom path ribbons at runtime. Heightfields use smooth sampled
+normals and concave static collision, giving the Glade, campus perimeter, forest
+rise, and Tiberius dunes gradual walkable elevation. Quest corridors stay near
+their authored height so existing encounters remain stable while surrounding
+landforms can rise independently.
+
+The third-person camera orbits independently from the character and drives
+camera-relative movement. Mouse motion and the controller right stick adjust
+yaw and pitch; wheel or D-pad input controls a smoothed zoom range; `Q` or right
+stick click recenters behind the character. A `SpringArm3D` keeps the camera in
+front of walls and terrain instead of clipping through them.
+
+## Player HUD
+
+`PlayerStatusPanel` draws the gameplay status cluster as resolution-independent
+vector UI: level shield, original Cadin portrait, nameplate, rescues, cumulative
+experience, health, and aura. Level thresholds reproduce the values observed in
+the playthrough (`100`, `250`, `475`, through `3,400` at level 9), and derived
+health/aura growth is persisted with the player state.
+
+The HUD keeps persistent information compact. Objectives are short counters at
+the top center, dialogue is a temporary upper-right panel, and interaction
+prompts appear near the bottom only while relevant. Preservation metadata,
+region diagnostics, control instructions, and build slogans are not rendered
+during gameplay.
+
+## Audio layer
+
+`AudioManager` is an autoloaded music director and pooled effect player. It
+keeps two music players for smooth crossfades and ten reusable SFX players for
+overlapping action sounds. Region context selects Glade, school, attacked, or
+Tiberius ambience; active Ins Kade, Cypher, and Tiberius quests temporarily
+select the boss loop.
+
+The five music loops and twelve effects are original synthesized replacements,
+stored as compact 32 kHz stereo OGG Vorbis assets. Recovered Spark sound names
+define functional categories only; no proprietary waveform is loaded or
+shipped. `tools/generate_audio_assets.py` deterministically rebuilds the library
+from score and synthesis parameters.
+
+Headless tests load and validate every stream, transition, and event counter but
+skip actual playback because Godot's dummy audio driver cannot consume buffers.
+Rendered desktop runs additionally assert that both the music and effect players
+enter the playing state through the real audio driver.
+
 ## Runtime systems
 
 - `GameState` owns campaign flags, player progression, and versioned saves.

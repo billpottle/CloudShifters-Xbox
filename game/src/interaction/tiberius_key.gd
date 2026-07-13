@@ -21,6 +21,7 @@ func interaction_text() -> String:
 func interact(_player: Node) -> void:
 	if GameState.get_story_flag(&"tiberius_key_found"):
 		return
+	AudioManager.play_sfx("pickup", 0.9, 1.5)
 	GameState.set_story_flag(&"tiberius_key_found", true)
 	GameState.set_quest_state(&"find_tiberius_key", "complete")
 	GameState.set_quest_state(&"unlock_tiberius_door", "active")

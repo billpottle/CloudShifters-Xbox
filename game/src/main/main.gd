@@ -7,11 +7,12 @@ extends Node3D
 
 func _ready() -> void:
 	_ensure_input_map()
-	world.world_state_changed.connect(hud.set_world_state)
+	world.world_state_changed.connect(_on_world_state_changed)
 	world.message_requested.connect(hud.show_message)
-	world.region_changed.connect(hud.set_region)
+	world.region_changed.connect(_on_region_changed)
 	hud.bind_player(player)
-	hud.set_world_state(GameState.get_story_flag("glade_attacked"))
+	_on_world_state_changed(GameState.get_story_flag("glade_attacked"))
+	_on_region_changed(world.current_region_name)
 	if "--gameplay-smoke-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_gameplay_smoke_test")
 	elif "--smoke-test" in OS.get_cmdline_user_args():
@@ -22,6 +23,8 @@ func _ready() -> void:
 		call_deferred("_capture_palace_preview")
 	elif "--capture-glade" in OS.get_cmdline_user_args():
 		call_deferred("_capture_glade_preview")
+	elif "--capture-hud" in OS.get_cmdline_user_args():
+		call_deferred("_capture_hud_preview")
 	elif "--capture-school" in OS.get_cmdline_user_args():
 		call_deferred("_capture_school_preview")
 	elif "--school-preview" in OS.get_cmdline_user_args():
@@ -30,6 +33,16 @@ func _ready() -> void:
 		call_deferred("_run_attacked_preview")
 	elif "--tiberius-preview" in OS.get_cmdline_user_args():
 		call_deferred("_run_tiberius_preview")
+
+
+func _on_world_state_changed(attacked: bool) -> void:
+	hud.set_world_state(attacked)
+	AudioManager.set_world_context(world.current_region_name, attacked)
+
+
+func _on_region_changed(region_name: String) -> void:
+	hud.set_region(region_name)
+	AudioManager.set_world_context(region_name, GameState.get_story_flag(&"glade_attacked"))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -48,6 +61,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _run_smoke_test() -> void:
 	await get_tree().process_frame
+	await get_tree().physics_frame
 	var player_nodes := get_tree().get_nodes_in_group("player")
 	var source_region_count := _read_source_region_count()
 	var character_part_count: int = player.visuals.get_child_count()
@@ -55,6 +69,19 @@ func _run_smoke_test() -> void:
 	arrow_key_count += int(_action_has_key(&"move_back", KEY_DOWN))
 	arrow_key_count += int(_action_has_key(&"move_left", KEY_LEFT))
 	arrow_key_count += int(_action_has_key(&"move_right", KEY_RIGHT))
+	var camera_controls: Dictionary = player.camera_control_summary()
+	var camera_reset_key := _action_has_key(&"camera_reset", KEY_Q)
+	var terrain_surface_count := get_tree().get_nodes_in_group("terrain_surface").size()
+	var ground_hit := _terrain_probe(Vector3(0, 8, 10), Vector3(0, -4, 10))
+	var ridge_hit := _terrain_probe(Vector3(-78, 10, -137), Vector3(-78, -4, -137))
+	var hud_state: Dictionary = hud.hud_summary()
+	var level_thresholds_valid := (
+		GameState.experience_target_for_level(1) == 100
+		and GameState.experience_target_for_level(2) == 250
+		and GameState.experience_target_for_level(3) == 475
+		and GameState.experience_target_for_level(9) == 3400
+	)
+	var audio_state: Dictionary = AudioManager.audio_summary()
 	var result := {
 		"project": ProjectSettings.get_setting("application/config/name"),
 		"player_count": player_nodes.size(),
@@ -63,13 +90,58 @@ func _run_smoke_test() -> void:
 		"source_region_count": source_region_count,
 		"character_part_count": character_part_count,
 		"arrow_key_count": arrow_key_count,
+		"camera_orbit": bool(camera_controls.get("orbit", false)),
+		"camera_collision": bool(camera_controls.get("collision", false)),
+		"camera_zoom_range": (
+			float(camera_controls.get("zoom_max", 0.0))
+			- float(camera_controls.get("zoom_min", 0.0))
+		),
+		"camera_reset_key": camera_reset_key,
+		"terrain_surface_count": terrain_surface_count,
+		"terrain_collision": not ground_hit.is_empty(),
+		"ridge_height": float(ridge_hit.get("position", Vector3.ZERO).y),
+		"status_panel": bool(hud_state.get("status_panel", false)),
+		"debug_overlay_removed": bool(hud_state.get("debug_overlay_removed", false)),
+		"level_thresholds_valid": level_thresholds_valid,
+		"audio_assets_loaded": bool(audio_state.get("all_assets_loaded", false)),
+		"music_cue_count": int(audio_state.get("music_cue_count", 0)),
+		"sfx_cue_count": int(audio_state.get("sfx_cue_count", 0)),
+		"current_music_cue": str(audio_state.get("current_music_cue", "")),
 	}
 	print("CLOUD_SHIFTERS_SMOKE ", JSON.stringify(result))
 	get_tree().quit(
 		0
-		if player_nodes.size() == 1 and source_region_count == 4 and character_part_count >= 7 and arrow_key_count == 4
+		if (
+			player_nodes.size() == 1
+			and source_region_count == 4
+			and character_part_count >= 7
+			and arrow_key_count == 4
+			and bool(camera_controls.get("orbit", false))
+			and bool(camera_controls.get("collision", false))
+			and float(camera_controls.get("zoom_max", 0.0)) > float(camera_controls.get("zoom_min", 0.0))
+			and camera_reset_key
+			and terrain_surface_count >= 20
+			and not ground_hit.is_empty()
+			and float(ridge_hit.get("position", Vector3.ZERO).y) > 2.0
+			and bool(hud_state.get("status_panel", false))
+			and bool(hud_state.get("debug_overlay_removed", false))
+			and int(hud_state.get("experience_target", 0)) > 0
+			and level_thresholds_valid
+			and bool(audio_state.get("all_assets_loaded", false))
+			and int(audio_state.get("music_cue_count", 0)) == 5
+			and int(audio_state.get("sfx_cue_count", 0)) == 12
+			and not str(audio_state.get("current_music_cue", "")).is_empty()
+		)
 		else 1
 	)
+
+
+func _terrain_probe(from_authored: Vector3, to_authored: Vector3) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(
+		world.authored_to_world(from_authored), world.authored_to_world(to_authored)
+	)
+	query.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
 func _read_source_region_count() -> int:
@@ -340,9 +412,13 @@ func _run_gameplay_smoke_test() -> void:
 			and GameState.get_quest_state(&"defeat_cypher") == "complete"
 			and GameState.get_quest_state(&"defeat_tiberius") == "complete"
 			and int(GameState.player.get("experience", 0)) == 2050
+			and int(GameState.player.get("level", 0)) == 7
 		)
 		passed = persistence_passed
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
+	var audio_state: Dictionary = AudioManager.audio_summary()
+	passed = passed and bool(audio_state.get("all_assets_loaded", false))
+	passed = passed and int(audio_state.get("sfx_play_count", 0)) > 0
 	print(
 		"CLOUD_SHIFTERS_GAMEPLAY_SMOKE ",
 		JSON.stringify(
@@ -350,6 +426,7 @@ func _run_gameplay_smoke_test() -> void:
 				"passed": passed,
 				"quest": GameState.get_quest_state(&"rat_badge"),
 				"experience": int(GameState.player.get("experience", 0)),
+				"level": int(GameState.player.get("level", 0)),
 				"rats_spawned": rats_spawned,
 				"rats_defeated": rats_defeated,
 				"badges": GameState.get_school_badge_count(),
@@ -359,6 +436,8 @@ func _run_gameplay_smoke_test() -> void:
 				"tiberius_phase": tiberius_phase_passed,
 				"campaign_complete": campaign_complete_passed,
 				"persistence": persistence_passed,
+				"music": str(audio_state.get("current_music_cue", "")),
+				"sfx_events": int(audio_state.get("sfx_play_count", 0)),
 			}
 		)
 	)
@@ -406,6 +485,15 @@ func _capture_glade_preview() -> void:
 	await _capture_viewport("/tmp/cloud-shifters-glade-game.png")
 
 
+func _capture_hud_preview() -> void:
+	GameState.new_game()
+	GameState.add_experience(1164)
+	GameState.set_player_health(307)
+	hud.show_message("Lep: Cadin, the road ahead is dangerous. Keep your aura ready.")
+	player.global_position = world.authored_to_world(Vector3(0, 2.5, 12))
+	await _capture_viewport("/tmp/cloud-shifters-hud-game.png")
+
+
 func _capture_school_preview() -> void:
 	await _run_school_preview()
 	player.global_position = world.authored_to_world(Vector3(0, 3.5, -91))
@@ -430,6 +518,7 @@ func _capture_viewport(path: String) -> void:
 	var image := get_viewport().get_texture().get_image()
 	var error := image.save_png(path)
 	print("CLOUD_SHIFTERS_CAPTURE ", path, " error=", error)
+	print("CLOUD_SHIFTERS_AUDIO_RUNTIME ", JSON.stringify(AudioManager.audio_summary()))
 	get_tree().quit(0 if error == OK else 1)
 
 
@@ -450,6 +539,7 @@ func _ensure_input_map() -> void:
 	_add_key_action("toggle_recovered_layout", KEY_R)
 	_add_key_action("save_game", KEY_F5)
 	_add_key_action("release_mouse", KEY_ESCAPE)
+	_add_key_action("camera_reset", KEY_Q)
 	_add_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_add_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_add_joy_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
@@ -458,6 +548,9 @@ func _ensure_input_map() -> void:
 	_add_joy_button("interact", JOY_BUTTON_X)
 	_add_joy_button("attack", JOY_BUTTON_B)
 	_add_joy_button("flight", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_joy_button("camera_reset", JOY_BUTTON_RIGHT_STICK)
+	_add_joy_button("camera_zoom_in", JOY_BUTTON_DPAD_UP)
+	_add_joy_button("camera_zoom_out", JOY_BUTTON_DPAD_DOWN)
 	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 
 

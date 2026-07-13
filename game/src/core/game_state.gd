@@ -4,7 +4,7 @@ signal story_flag_changed(flag_name: StringName, value: bool)
 signal progression_changed
 signal quest_changed(quest_id: StringName, state: String)
 
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 const SAVE_PATH := "user://cloud_shifters_save.json"
 const SCHOOL_BADGE_TARGETS := {
 	"rat_badge": 7,
@@ -133,6 +133,7 @@ func set_story_flag(flag_name: StringName, value: bool) -> void:
 		return
 	story_flags[String(flag_name)] = value
 	story_flag_changed.emit(flag_name, value)
+	progression_changed.emit()
 
 
 func toggle_story_flag(flag_name: StringName) -> bool:
@@ -178,8 +179,59 @@ func _ensure_school_badges() -> void:
 
 
 func add_experience(amount: int) -> void:
+	var old_level := int(player.get("level", 1))
+	var old_max_health := int(player.get("max_health", 100))
+	var old_max_aura := int(player.get("max_aura", 10))
 	player["experience"] = int(player.get("experience", 0)) + maxi(amount, 0)
+	var new_level := level_for_experience(int(player["experience"]))
+	player["level"] = new_level
+	if new_level > old_level:
+		var new_max_health := maxi(old_max_health, max_health_for_level(new_level))
+		var new_max_aura := maxi(old_max_aura, max_aura_for_level(new_level))
+		player["health"] = mini(
+			new_max_health,
+			int(player.get("health", old_max_health)) + new_max_health - old_max_health
+		)
+		player["max_health"] = new_max_health
+		player["aura"] = mini(
+			new_max_aura,
+			int(player.get("aura", old_max_aura)) + new_max_aura - old_max_aura
+		)
+		player["max_aura"] = new_max_aura
 	progression_changed.emit()
+
+
+func experience_target_for_level(level: int) -> int:
+	var safe_level := maxi(1, level)
+	return 100 + 75 * (int(safe_level * (safe_level + 1) / 2.0) - 1)
+
+
+func level_for_experience(experience: int) -> int:
+	var result := 1
+	while result < 99 and experience >= experience_target_for_level(result):
+		result += 1
+	return result
+
+
+func max_health_for_level(level: int) -> int:
+	var growth := maxi(0, level - 1)
+	return 100 + 18 * growth + 6 * growth * growth
+
+
+func max_aura_for_level(level: int) -> int:
+	var growth := maxi(0, level - 1)
+	return 10 + 4 * growth + growth * growth
+
+
+func get_rescue_count() -> int:
+	var count := 0
+	if get_quest_state(&"help_lep") == "complete":
+		count += 1
+	if get_story_flag(&"has_wings"):
+		count += 1
+	if get_story_flag(&"village_defended"):
+		count += 1
+	return count
 
 
 func set_player_health(value: int) -> void:
@@ -246,7 +298,33 @@ func load_game() -> Error:
 	quest_progress["village_defense"] = int(quest_progress.get("village_defense", 0))
 	_ensure_school_badges()
 	player = parsed.get("player", {}).duplicate(true)
+	_normalize_player_progression()
 	progression_changed.emit()
 	for key in story_flags:
 		story_flag_changed.emit(StringName(key), bool(story_flags[key]))
 	return OK
+
+
+func _normalize_player_progression() -> void:
+	var experience := maxi(0, int(player.get("experience", 0)))
+	var level := level_for_experience(experience)
+	var old_max_health := maxi(1, int(player.get("max_health", 100)))
+	var old_max_aura := maxi(1, int(player.get("max_aura", 10)))
+	var new_max_health := maxi(old_max_health, max_health_for_level(level))
+	var new_max_aura := maxi(old_max_aura, max_aura_for_level(level))
+	player["experience"] = experience
+	player["level"] = level
+	player["max_health"] = new_max_health
+	player["health"] = clampi(
+		int(player.get("health", new_max_health)) + new_max_health - old_max_health,
+		0,
+		new_max_health
+	)
+	player["max_aura"] = new_max_aura
+	player["aura"] = clampi(
+		int(player.get("aura", new_max_aura)) + new_max_aura - old_max_aura,
+		0,
+		new_max_aura
+	)
+	player["gold"] = maxi(0, int(player.get("gold", 0)))
+	player["inventory"] = player.get("inventory", [])

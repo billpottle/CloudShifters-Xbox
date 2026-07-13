@@ -34,6 +34,7 @@ func _physics_process(delta: float) -> void:
 		$SightLight.light_energy = 1.25
 	if _exposure >= exposure_required:
 		_exposure = 0.0
+		AudioManager.play_sfx("sentry_alert", 1.0 + randf_range(-0.025, 0.025), 1.5)
 		if player.has_method("take_damage"):
 			player.take_damage(12)
 		player.global_position = checkpoint_global
@@ -55,4 +56,3 @@ func _can_see(player: Node3D) -> bool:
 	query.exclude = [get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	return hit.is_empty() or hit.get("collider") == player
-

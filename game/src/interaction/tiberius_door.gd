@@ -19,8 +19,10 @@ func interact(_player: Node) -> void:
 		message_requested.emit("The way to Tiberius is open.")
 		return
 	if not GameState.get_story_flag(&"tiberius_key_found"):
+		AudioManager.play_sfx("locked")
 		message_requested.emit("The palace door is sealed. Find Tiberius's hidden key.")
 		return
+	AudioManager.play_sfx("gate_open", 0.82, 1.5)
 	GameState.set_story_flag(&"tiberius_door_open", true)
 	GameState.set_quest_state(&"unlock_tiberius_door", "complete")
 	GameState.set_quest_state(&"defeat_tiberius", "active")

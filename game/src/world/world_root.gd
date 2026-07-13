@@ -10,6 +10,7 @@ const WORLD_SPAN_SCALE := 1.8
 const TIBERIUS_ENTRY := Vector3(260, 2.5, 72)
 const TIBERIUS_CHECKPOINT := Vector3(260, 2.5, 47)
 const PROP_FACTORY := preload("res://src/world/prop_factory.gd")
+const TERRAIN_FACTORY := preload("res://src/world/terrain_factory.gd")
 const QUEST_NPC_SCENE := preload("res://src/interaction/quest_npc.tscn")
 const ENEMY_SCENE := preload("res://src/combat/enemy.tscn")
 const GREGOR_SCENE := preload("res://src/combat/gregor.tscn")
@@ -53,6 +54,7 @@ var attacked_act: Node3D
 var cypher: Node3D
 var village_invaders: Array[Node] = []
 var prop_factory = PROP_FACTORY.new()
+var terrain_factory = TERRAIN_FACTORY.new()
 var tiberius_region: Node3D
 var tiberius_portal: Node3D
 var tiberius_door: Node3D
@@ -155,14 +157,49 @@ func _build_glade_base() -> void:
 	ground_material = _material(
 		Color(0.62, 0.9, 0.5), "res://assets/textures/glade_grass.png", 0.075
 	)
-	_create_box(
-		base_region, "GladeGround", Vector3(0, -0.5, -70), Vector3(190, 1, 350), ground_material
+	terrain_factory.create_heightfield(
+		base_region,
+		"GladeSculptedTerrain",
+		_world_position(Vector3(0, 0, -70)),
+		Vector2(190 * WORLD_SPAN_SCALE, 350 * WORLD_SPAN_SCALE),
+		Vector2i(56, 96),
+		ground_material,
+		_glade_height,
+		true
 	)
+	var glade_hills := [
+		["WestVillageHill", Vector3(-34, 0, 17), Vector2(16, 21), 2.4, 0.4],
+		["EastVillageHill", Vector3(43, 0, -5), Vector2(17, 24), 2.8, 1.1],
+		["WestSchoolHill", Vector3(-48, 0, -31), Vector2(21, 28), 3.6, 2.0],
+		["EastSchoolHill", Vector3(52, 0, -36), Vector2(22, 30), 3.9, 2.8],
+	]
+	for hill in glade_hills:
+		_create_mound(
+			base_region,
+			str(hill[0]),
+			hill[1],
+			hill[2],
+			float(hill[3]),
+			ground_material,
+			float(hill[4])
+		)
 
 	var path_material := _material(
 		Color(0.52, 0.34, 0.2), "res://assets/textures/tiberius_sand.png", 0.16
 	)
-	_create_box(base_region, "VillagePath", Vector3(0, 0.03, -5), Vector3(7, 0.12, 55), path_material)
+	terrain_factory.create_path_ribbon(
+		base_region,
+		"VillagePath",
+		_authored_curve([
+			Vector3(-1.5, 0.06, 25), Vector3(1.5, 0.06, 16), Vector3(-1.0, 0.06, 5),
+			Vector3(2.2, 0.06, -7), Vector3(-1.4, 0.06, -20), Vector3(0, 0.06, -35),
+			Vector3(0, 0.06, -55),
+		]),
+		7.5 * WORLD_SPAN_SCALE,
+		path_material,
+		7,
+		0.11
+	)
 
 	var stone := _material(
 		Color(0.72, 0.78, 0.86), "res://assets/textures/castle_stone.png", 0.24
@@ -180,8 +217,23 @@ func _build_glade_base() -> void:
 	_create_box(base_region, "SchoolLeftGatehouse", Vector3(-7, 1.5, -31), Vector3(6, 3, 8), stone)
 	_create_box(base_region, "SchoolRightGatehouse", Vector3(7, 1.5, -31), Vector3(6, 3, 8), stone)
 	_create_box(base_region, "SchoolTower", Vector3(0, 6.0, -61), Vector3(8, 12, 7), stone)
-	_create_box(base_region, "ForestRise", Vector3(24, 2.0, 8), Vector3(22, 4, 30), ground_material)
-	_create_box(base_region, "CloudRoad", Vector3(-22, 4.0, -5), Vector3(15, 1, 7), _material(Color(0.8, 0.88, 0.95)))
+	terrain_factory.create_heightfield(
+		base_region,
+		"ForestRise",
+		_world_position(Vector3(24, 0, 8)),
+		Vector2(44 * WORLD_SPAN_SCALE, 58 * WORLD_SPAN_SCALE),
+		Vector2i(24, 30),
+		ground_material,
+		_forest_mound_height,
+		true
+	)
+	for index in range(6):
+		prop_factory.create_cloud(
+			base_region,
+			"CloudRoad_%02d" % index,
+			_world_position(Vector3(-29 + float(index) * 2.8, 3.5 + sin(float(index) * 0.8) * 0.35, -5)),
+			0.8
+		)
 	for index in range(18):
 		var angle := float(index) * 1.83
 		var radius := 30.0 + float(index % 5) * 5.5
@@ -314,8 +366,24 @@ func _build_school_region() -> void:
 		Color(0.68, 0.76, 0.86), "res://assets/textures/castle_stone.png", 0.22
 	)
 	var awning_material := _material(Color(0.08, 0.62, 0.23))
-	_create_box(base_region, "SchoolApproach", Vector3(0, 0.03, -48), Vector3(7, 0.12, 38), path_material)
-	_create_box(base_region, "SchoolCourtyard", Vector3(0, 0.02, -58), Vector3(44, 0.1, 34), campus_material)
+	terrain_factory.create_path_ribbon(
+		base_region,
+		"SchoolApproach",
+		_authored_curve([
+			Vector3(0, 0.07, -27), Vector3(-0.8, 0.07, -38), Vector3(1.2, 0.07, -49),
+			Vector3(0, 0.07, -61),
+		]),
+		7.5 * WORLD_SPAN_SCALE,
+		path_material
+	)
+	terrain_factory.create_organic_patch(
+		base_region,
+		"SchoolCourtyard",
+		_world_position(Vector3(0, 0.035, -58)),
+		Vector2(25 * WORLD_SPAN_SCALE, 20 * WORLD_SPAN_SCALE),
+		campus_material,
+		0.8
+	)
 	_create_box(base_region, "SchoolWestWing", Vector3(-17, 3, -60), Vector3(8, 6, 24), school_material)
 	_create_box(base_region, "SchoolEastWing", Vector3(17, 3, -60), Vector3(8, 6, 24), school_material)
 	_create_box(base_region, "GreenAwning", Vector3(0, 2.4, -43), Vector3(8, 0.35, 4), awning_material, false)
@@ -377,16 +445,55 @@ func _build_school_challenge_districts() -> void:
 		Color(0.48, 0.38, 0.34), "res://assets/textures/tiberius_sand.png", 0.14
 	)
 	var cloud := _material(Color(0.76, 0.86, 0.96))
-	_create_box(base_region, "SchoolSpine", Vector3(0, 0.02, -122), Vector3(7, 0.1, 130), sand)
+	for ridge in [
+		["WestCampusRidgeA", Vector3(-78, 0, -77), Vector2(18, 32), 3.4, 3.1],
+		["EastCampusRidgeA", Vector3(78, 0, -76), Vector2(18, 31), 3.1, 3.8],
+		["WestCampusRidgeB", Vector3(-79, 0, -137), Vector2(17, 29), 4.2, 4.5],
+		["EastCampusRidgeB", Vector3(79, 0, -137), Vector2(17, 30), 3.8, 5.2],
+		["WestCampusRidgeC", Vector3(-68, 0, -192), Vector2(20, 26), 3.2, 5.9],
+		["EastCampusRidgeC", Vector3(68, 0, -192), Vector2(20, 26), 3.5, 6.6],
+	]:
+		_create_mound(
+			base_region,
+			str(ridge[0]),
+			ridge[1],
+			ridge[2],
+			float(ridge[3]),
+			grass,
+			float(ridge[4])
+		)
+	terrain_factory.create_path_ribbon(
+		base_region,
+		"SchoolSpine",
+		_authored_curve([
+			Vector3(0, 0.075, -54), Vector3(1.4, 0.075, -82), Vector3(-1.8, 0.075, -110),
+			Vector3(1.2, 0.075, -145), Vector3(-0.7, 0.075, -174), Vector3(0, 0.075, -199),
+		]),
+		7.5 * WORLD_SPAN_SCALE,
+		sand,
+		8,
+		0.1
+	)
 	for z in [-64.0, -106.0, -150.0]:
-		_create_box(base_region, "DistrictCrossbar_%s" % z, Vector3(0, 0.025, z), Vector3(92, 0.1, 6), sand)
-	_create_box(base_region, "AcornGrove", Vector3(-34, 0.02, -72), Vector3(42, 0.12, 45), grass)
-	_create_box(base_region, "CloudMazeIsland", Vector3(34, 0.15, -72), Vector3(42, 0.4, 45), cloud)
-	_create_box(base_region, "MonsterArenaGround", Vector3(-46, 0.02, -114), Vector3(44, 0.12, 44), stone)
-	_create_box(base_region, "CaveDistrictGround", Vector3(46, 0.02, -114), Vector3(44, 0.12, 44), sand)
-	_create_box(base_region, "TowerDistrictGround", Vector3(-42, 0.02, -158), Vector3(40, 0.12, 40), cloud)
-	_create_box(base_region, "PetePathGround", Vector3(42, 0.02, -158), Vector3(40, 0.12, 40), grass)
-	_create_box(base_region, "FireCourtGround", Vector3(0, 0.02, -186), Vector3(52, 0.12, 32), stone)
+		terrain_factory.create_path_ribbon(
+			base_region,
+			"DistrictCrossbar_%s" % z,
+			_authored_curve([
+				Vector3(-58, 0.072, z - 1.0), Vector3(-20, 0.072, z + 0.8),
+				Vector3(20, 0.072, z - 0.7), Vector3(58, 0.072, z + 1.2),
+			]),
+			6.2 * WORLD_SPAN_SCALE,
+			sand,
+			6,
+			0.08
+		)
+	_create_school_patch("AcornGrove", Vector3(-34, 0.035, -72), Vector2(24, 25), grass, 0.3)
+	_create_school_patch("CloudMazeIsland", Vector3(34, 0.045, -72), Vector2(24, 25), cloud, 1.4)
+	_create_school_patch("MonsterArenaGround", Vector3(-46, 0.035, -114), Vector2(25, 25), stone, 2.1)
+	_create_school_patch("CaveDistrictGround", Vector3(46, 0.035, -114), Vector2(25, 25), sand, 2.9)
+	_create_school_patch("TowerDistrictGround", Vector3(-42, 0.045, -158), Vector2(23, 23), cloud, 3.6)
+	_create_school_patch("PetePathGround", Vector3(42, 0.035, -158), Vector2(23, 23), grass, 4.3)
+	_create_school_patch("FireCourtGround", Vector3(0, 0.035, -186), Vector2(29, 19), stone, 5.2)
 	for index in range(10):
 		prop_factory.create_tree(
 			base_region,
@@ -487,8 +594,16 @@ func _build_final_school_challenge() -> void:
 	var arena_material := _material(
 		Color(0.44, 0.5, 0.64), "res://assets/textures/castle_stone.png", 0.22
 	)
-	_create_box(base_region, "FinalApproach", Vector3(0, 0.03, -199), Vector3(8, 0.12, 26), arena_material)
-	_create_box(base_region, "FinalArena", Vector3(0, 0.02, -216), Vector3(34, 0.1, 28), arena_material)
+	terrain_factory.create_path_ribbon(
+		base_region,
+		"FinalApproach",
+		_authored_curve([
+			Vector3(0, 0.08, -193), Vector3(1.0, 0.08, -201), Vector3(-0.8, 0.08, -208),
+		]),
+		8.0 * WORLD_SPAN_SCALE,
+		arena_material
+	)
+	_create_school_patch("FinalArena", Vector3(0, 0.04, -216), Vector2(20, 17), arena_material, 6.1)
 	var door = FINAL_SCHOOL_DOOR_SCENE.instantiate()
 	door.position = _world_position(Vector3(0, 0, -197))
 	door.message_requested.connect(message_requested.emit)
@@ -624,13 +739,31 @@ func _build_tiberius_region() -> void:
 		Color(0.48, 0.42, 0.58), "res://assets/textures/castle_stone.png", 0.2
 	)
 	var void_material := _material(Color(0.16, 0.02, 0.2))
-	_create_box(
+	terrain_factory.create_heightfield(
 		tiberius_region,
-		"TiberiusGround",
-		Vector3(260, -0.55, -10),
-		Vector3(150, 1, 190),
-		sand
+		"TiberiusSculptedTerrain",
+		_world_position(Vector3(260, 0, -10)),
+		Vector2(150 * WORLD_SPAN_SCALE, 190 * WORLD_SPAN_SCALE),
+		Vector2i(48, 64),
+		sand,
+		_tiberius_height,
+		true
 	)
+	for dune in [
+		["WestDuneNorth", Vector3(207, 0, 47), Vector2(15, 25), 2.7, 7.2],
+		["EastDuneNorth", Vector3(313, 0, 37), Vector2(15, 27), 3.0, 7.9],
+		["WestDuneSouth", Vector3(207, 0, -45), Vector2(14, 28), 3.2, 8.6],
+		["EastDuneSouth", Vector3(313, 0, -54), Vector2(14, 27), 2.8, 9.3],
+	]:
+		_create_mound(
+			tiberius_region,
+			str(dune[0]),
+			dune[1],
+			dune[2],
+			float(dune[3]),
+			sand,
+			float(dune[4])
+		)
 	for lane in [-38.0, 38.0]:
 		_create_box(
 			tiberius_region,
@@ -998,6 +1131,108 @@ func _build_attacked_overlay() -> void:
 			)
 	_create_box(attacked_overlay, "BurningBarricade", Vector3(0, 1.0, -12), Vector3(8, 2, 1.2), danger)
 	_create_label(attacked_overlay, "GLADE ATTACKED", Vector3(0, 7.0, 8), Color(1.0, 0.36, 0.2))
+
+
+func _glade_height(local_x: float, local_z: float) -> float:
+	var authored_x := local_x / WORLD_SPAN_SCALE
+	var authored_z := -70.0 + local_z / WORLD_SPAN_SCALE
+	var side_start := 72.0 if authored_z < -34.0 else 28.0
+	var side_rise := smoothstep(side_start, 94.0, absf(authored_x))
+	var end_rise := smoothstep(170.0, 178.0, absf(authored_z + 70.0))
+	var ridge := maxf(side_rise, end_rise)
+	var rolling := (
+		sin(authored_x * 0.085 + authored_z * 0.025) * 1.15
+		+ cos(authored_z * 0.062 - authored_x * 0.018) * 0.8
+		+ sin((authored_x + authored_z) * 0.041) * 0.45
+	)
+	var meadow_ripple := sin(authored_x * 0.15) * cos(authored_z * 0.11) * 0.055
+	return -0.08 + meadow_ripple * (1.0 - ridge) + ridge * (3.5 + rolling)
+
+
+func _forest_mound_height(local_x: float, local_z: float) -> float:
+	var normalized_x := local_x / (22.0 * WORLD_SPAN_SCALE)
+	var normalized_z := local_z / (29.0 * WORLD_SPAN_SCALE)
+	var radial := normalized_x * normalized_x + normalized_z * normalized_z
+	var mound := pow(clampf(1.0 - radial, 0.0, 1.0), 1.55)
+	var asymmetry := 1.0 + normalized_x * 0.08 - normalized_z * 0.05
+	return -0.03 + mound * 4.25 * asymmetry
+
+
+func _tiberius_height(local_x: float, local_z: float) -> float:
+	var authored_x := 260.0 + local_x / WORLD_SPAN_SCALE
+	var authored_z := -10.0 + local_z / WORLD_SPAN_SCALE
+	var lateral_distance := absf(authored_x - 260.0)
+	var side_dune := smoothstep(48.0, 74.0, lateral_distance)
+	var far_edge := smoothstep(88.0, 97.0, absf(authored_z + 10.0))
+	var dune_weight := maxf(side_dune, far_edge)
+	var dune_shape := (
+		3.1
+		+ sin(authored_z * 0.075 + authored_x * 0.025) * 1.0
+		+ cos(authored_z * 0.037 - authored_x * 0.09) * 0.65
+	)
+	var sand_ripple := sin(authored_x * 0.21 + authored_z * 0.08) * 0.045
+	return -0.09 + sand_ripple * (1.0 - dune_weight) + dune_weight * dune_shape
+
+
+func _mound_height(
+	local_x: float,
+	local_z: float,
+	radius: Vector2,
+	height: float,
+	seed: float
+) -> float:
+	var normalized_x := local_x / maxf(0.1, radius.x)
+	var normalized_z := local_z / maxf(0.1, radius.y)
+	var radial := normalized_x * normalized_x + normalized_z * normalized_z
+	var profile := pow(clampf(1.0 - radial, 0.0, 1.0), 1.45)
+	var organic := 1.0 + sin(normalized_x * 3.2 + seed) * 0.055 + cos(normalized_z * 3.7 - seed) * 0.045
+	return -0.035 + profile * height * organic
+
+
+func _authored_curve(points: Array) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	for point in points:
+		result.append(_world_position(point))
+	return result
+
+
+func _create_mound(
+	parent: Node3D,
+	mound_name: String,
+	center: Vector3,
+	radius: Vector2,
+	height: float,
+	material: Material,
+	seed: float
+) -> Node3D:
+	var world_radius := Vector2(radius.x * WORLD_SPAN_SCALE, radius.y * WORLD_SPAN_SCALE)
+	return terrain_factory.create_heightfield(
+		parent,
+		mound_name,
+		_world_position(center),
+		world_radius * 2.0,
+		Vector2i(18, 22),
+		material,
+		_mound_height.bind(world_radius, height, seed),
+		true
+	)
+
+
+func _create_school_patch(
+	patch_name: String,
+	center: Vector3,
+	radius: Vector2,
+	material: Material,
+	edge_seed: float
+) -> Node3D:
+	return terrain_factory.create_organic_patch(
+		base_region,
+		patch_name,
+		_world_position(center),
+		Vector2(radius.x * WORLD_SPAN_SCALE, radius.y * WORLD_SPAN_SCALE),
+		material,
+		edge_seed
+	)
 
 
 func _create_box(

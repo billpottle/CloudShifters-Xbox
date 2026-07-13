@@ -23,9 +23,9 @@ position = Vector3(0, 1.45, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraYaw"]
 rotation = Vector3(-0.349066, 0, 0)
-spring_length = 6.0
-margin = 0.15
+spring_length = 7.0
+margin = 0.22
 
 [node name="Camera3D" type="Camera3D" parent="CameraYaw/SpringArm3D"]
 current = true
-fov = 68.0
+fov = 65.0

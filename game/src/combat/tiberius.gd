@@ -19,6 +19,7 @@ func _physics_process(delta: float) -> void:
 
 func take_damage(amount: int) -> void:
 	if invulnerable:
+		AudioManager.play_sfx("locked", 0.72, 0.5)
 		return
 	super.take_damage(amount)
 
@@ -27,6 +28,7 @@ func summon_gins() -> void:
 	if invulnerable or health <= 0:
 		return
 	invulnerable = true
+	AudioManager.play_sfx("portal", 0.72, 1.5)
 	phase_count += 1
 	active_gins = 3
 	$Visual.set_silver(true)
@@ -53,4 +55,3 @@ func _on_gin_defeated(enemy_id_value: StringName) -> void:
 		phase_timer = 6.5
 		$Visual.set_silver(false)
 		_update_health_label()
-

@@ -63,6 +63,9 @@ godot --headless --path game -- --smoke-test
 Prototype controls are `WASD` or the arrow keys to move, `E` to interact, `F` or
 left-click for an aura strike, `Space` to jump, `T` to preview the attacked
 Glade state, `R` to show or hide the recovered source layout, and `F5` to save.
+Move the mouse or controller right stick to orbit the camera, use the mouse
+wheel or D-pad up/down to zoom, and press `Q` or the right stick to recenter.
+The spring-arm camera automatically moves forward when scenery blocks the view.
 After earning wings, hold `Shift` or the controller right bumper to fly.
 
 For development, append `-- --school-preview` to the Godot command to begin at
@@ -82,6 +85,28 @@ horizontal layout uses a `1.8x` world-span multiplier, while recovered Spark
 placements use a `1.1x` source-layout scale. The school challenges occupy seven
 distinct districts instead of one compact row, and Tiberius's territory is a
 full desert-and-palace region.
+
+Ground is generated as triangulated heightfields with walkable collision rather
+than one giant box. Broad hills, campus ridges, forest rises, and desert dunes
+provide gradual elevation around safe quest corridors. Village and school paths
+are sampled Catmull-Rom ribbons with irregular painted edges, and challenge
+districts use organic footprints instead of rectangular floor slabs.
+
+The gameplay HUD follows the hierarchy visible in the preserved playthrough:
+an upper-left level shield and Cadin portrait, cumulative green experience bar,
+red health bar, blue aura bar, and rescues counter. Permanent development text
+has been removed. Compact quest counters remain near the top center, dialogue
+uses the upper-right message panel, and interaction prompts appear only when
+Cadin is close enough to use something.
+
+The remake also includes an original replacement soundtrack organized around
+the cue roles recovered from the Spark levels: Glade exploration, school
+challenges, attacked Glade, Tiberius's territory, and boss combat. `AudioManager`
+crossfades automatically as the world and quests change. Twelve original sound
+effects cover combat, damage, jumping, pickups, doors, portals, sentries,
+interaction, quest completion, and leveling. See
+[`game/assets/audio/README.md`](game/assets/audio/README.md) for provenance and
+the deterministic regeneration command.
 
 An original low-poly prop factory maps recovered Spark catalog names to open
 replacement houses, doors, windows, timber frames, trees, flowers, mushrooms,
