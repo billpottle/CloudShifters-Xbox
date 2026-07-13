@@ -1,20 +1,32 @@
 extends Node3D
 
 @onready var world: Node3D = $World
+@onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
 
 
 func _ready() -> void:
 	_ensure_input_map()
 	world.world_state_changed.connect(hud.set_world_state)
+	world.message_requested.connect(hud.show_message)
+	world.region_changed.connect(hud.set_region)
+	hud.bind_player(player)
 	hud.set_world_state(GameState.get_story_flag("glade_attacked"))
-	if "--smoke-test" in OS.get_cmdline_user_args():
+	if "--gameplay-smoke-test" in OS.get_cmdline_user_args():
+		call_deferred("_run_gameplay_smoke_test")
+	elif "--smoke-test" in OS.get_cmdline_user_args():
 		call_deferred("_run_smoke_test")
+	elif "--school-preview" in OS.get_cmdline_user_args():
+		call_deferred("_run_school_preview")
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_world_state"):
 		world.toggle_glade_state()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_recovered_layout"):
+		var visible: bool = world.toggle_recovered_layout()
+		hud.show_status("Recovered layout %s" % ("shown" if visible else "hidden"))
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("save_game"):
 		var error := GameState.save_game()
@@ -38,7 +50,7 @@ func _run_smoke_test() -> void:
 
 
 func _read_source_region_count() -> int:
-	var path := "res://data/source/source_manifest.json"
+	var path := "res://data/runtime/recovered_layouts.json"
 	if not FileAccess.file_exists(path):
 		return 0
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -50,13 +62,142 @@ func _read_source_region_count() -> int:
 	return int(parsed.get("campaign", {}).get("source_region_count", 0))
 
 
+func _run_gameplay_smoke_test() -> void:
+	await get_tree().process_frame
+	GameState.new_game()
+	var interactables := get_tree().get_nodes_in_group("interactable")
+	var enemies := get_tree().get_nodes_in_group("enemy")
+	var passed := not interactables.is_empty() and not enemies.is_empty()
+	if passed:
+		interactables[0].interact(player)
+		passed = GameState.get_quest_state(&"help_lep") == "active"
+	if passed:
+		enemies[0].take_damage(1000)
+		passed = GameState.get_story_flag(&"first_shade_defeated")
+	if passed:
+		interactables[0].interact(player)
+		passed = (
+			GameState.get_quest_state(&"help_lep") == "complete"
+			and GameState.get_quest_state(&"clear_school_road") == "active"
+			and int(GameState.player.get("experience", 0)) == 50
+		)
+	var gregor_node: Node
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.name == "Gregor":
+				gregor_node = candidate
+				break
+		passed = is_instance_valid(gregor_node)
+	if passed:
+		gregor_node.take_damage(1000)
+		passed = (
+			GameState.get_story_flag(&"gregor_defeated")
+			and GameState.get_quest_state(&"clear_school_road") == "complete"
+			and int(GameState.player.get("experience", 0)) == 150
+			and not world.school_gate.visible
+		)
+	var instructor: Node
+	var rats_spawned := 0
+	var rats_defeated := 0
+	if passed:
+		world._on_school_region_entered(player)
+		passed = world.current_region_name == "Glade High School"
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "LunchMaster":
+				instructor = candidate
+				break
+		passed = passed and is_instance_valid(instructor)
+	if passed:
+		instructor.interact(player)
+		passed = GameState.get_quest_state(&"rat_badge") == "active"
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"school_rat":
+				rats_spawned += 1
+				candidate.take_damage(1000)
+				rats_defeated += 1
+		passed = (
+			rats_defeated == 7
+			and GameState.get_quest_progress(&"rat_badge") == 7
+			and GameState.get_quest_state(&"rat_badge") == "complete"
+			and GameState.get_story_flag(&"rat_badge_earned")
+			and int(GameState.player.get("experience", 0)) == 225
+		)
+	if passed:
+		for station in get_tree().get_nodes_in_group("badge_station"):
+			station.interact(player)
+		for token in get_tree().get_nodes_in_group("challenge_target"):
+			token._on_body_entered(player)
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") in [&"monster_badge", &"cave_badge"]:
+				candidate.take_damage(1000)
+		passed = (
+			GameState.get_school_badge_count() == 8
+			and int(GameState.player.get("experience", 0)) == 750
+		)
+	var final_door: Node
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("interactable"):
+			if candidate.name == "BigGreenDoor":
+				final_door = candidate
+				break
+		passed = is_instance_valid(final_door)
+	if passed:
+		final_door.interact(player)
+		passed = GameState.get_quest_state(&"wings_final") == "active"
+	var kade: Node
+	if passed:
+		for candidate in get_tree().get_nodes_in_group("enemy"):
+			if candidate.get("enemy_id") == &"ins_kade":
+				kade = candidate
+				break
+		passed = is_instance_valid(kade)
+	if passed:
+		kade.take_damage(1000)
+		passed = (
+			GameState.get_story_flag(&"has_wings")
+			and GameState.get_quest_state(&"wings_final") == "complete"
+			and int(GameState.player.get("experience", 0)) == 1000
+			and player.wings.visible
+		)
+	print(
+		"CLOUD_SHIFTERS_GAMEPLAY_SMOKE ",
+		JSON.stringify(
+			{
+				"passed": passed,
+				"quest": GameState.get_quest_state(&"rat_badge"),
+				"experience": int(GameState.player.get("experience", 0)),
+				"rats_spawned": rats_spawned,
+				"rats_defeated": rats_defeated,
+				"badges": GameState.get_school_badge_count(),
+				"wings": GameState.get_story_flag(&"has_wings"),
+			}
+		)
+	)
+	get_tree().quit(0 if passed else 1)
+
+
+func _run_school_preview() -> void:
+	await get_tree().process_frame
+	GameState.new_game()
+	GameState.set_quest_state(&"help_lep", "complete")
+	GameState.set_quest_state(&"clear_school_road", "complete")
+	GameState.set_story_flag(&"gregor_defeated", true)
+	player.global_position = Vector3(0, 2.5, -39)
+	world._on_school_region_entered(player)
+
+
 func _ensure_input_map() -> void:
 	_add_key_action("move_forward", KEY_W)
 	_add_key_action("move_back", KEY_S)
 	_add_key_action("move_left", KEY_A)
 	_add_key_action("move_right", KEY_D)
 	_add_key_action("jump", KEY_SPACE)
+	_add_key_action("interact", KEY_E)
+	_add_key_action("attack", KEY_F)
+	_add_key_action("flight", KEY_SHIFT)
 	_add_key_action("toggle_world_state", KEY_T)
+	_add_key_action("toggle_recovered_layout", KEY_R)
 	_add_key_action("save_game", KEY_F5)
 	_add_key_action("release_mouse", KEY_ESCAPE)
 	_add_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
@@ -64,6 +205,10 @@ func _ensure_input_map() -> void:
 	_add_joy_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
 	_add_joy_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
 	_add_joy_button("jump", JOY_BUTTON_A)
+	_add_joy_button("interact", JOY_BUTTON_X)
+	_add_joy_button("attack", JOY_BUTTON_B)
+	_add_joy_button("flight", JOY_BUTTON_RIGHT_SHOULDER)
+	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 
 
 func _add_key_action(action: StringName, keycode: Key) -> void:
@@ -88,5 +233,13 @@ func _add_joy_button(action: StringName, button: JoyButton) -> void:
 	if not InputMap.has_action(action):
 		InputMap.add_action(action)
 	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	InputMap.action_add_event(action, event)
+
+
+func _add_mouse_action(action: StringName, button: MouseButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var event := InputEventMouseButton.new()
 	event.button_index = button
 	InputMap.action_add_event(action, event)

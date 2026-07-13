@@ -1,0 +1,51 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/combat/enemy.gd" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="RatShape"]
+radius = 0.38
+height = 0.75
+
+[sub_resource type="CapsuleMesh" id="RatMesh"]
+radius = 0.38
+height = 0.75
+
+[sub_resource type="StandardMaterial3D" id="RatMaterial"]
+albedo_color = Color(0.34, 0.27, 0.2, 1)
+roughness = 0.9
+
+[node name="GiantRat" type="CharacterBody3D"]
+script = ExtResource("1_enemy")
+max_health = 34
+move_speed = 3.8
+detection_range = 9.0
+attack_range = 1.25
+damage = 5
+enemy_id = &"school_rat"
+defeated_flag = &""
+defeat_message = ""
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.375, 0)
+shape = SubResource("RatShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.375, 0)
+rotation = Vector3(0, 0, 1.5708)
+mesh = SubResource("RatMesh")
+material_override = SubResource("RatMaterial")
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 1.15, 0)
+text = "GIANT RAT"
+font_size = 28
+outline_size = 6
+billboard = 1
+
+[node name="Health" type="Label3D" parent="."]
+position = Vector3(0, 1.45, 0)
+text = "34 / 34"
+font_size = 23
+modulate = Color(1, 0.75, 0.55, 1)
+outline_size = 5
+billboard = 1

@@ -39,8 +39,12 @@ Generate the open source-data manifest:
 python3 tools/project_spark_extract.py \
   --archive "external assets/Project Spark.7z" \
   --output game/data/source/source_manifest.json \
+  --runtime-output game/data/runtime/recovered_layouts.json \
   182738051.lvl 152759218.lvl 153744148.lvl 154329093.lvl
 ```
+
+The detailed source manifest remains preservation/development data. The compact
+runtime layout is the subset loaded by the game and intended for web exports.
 
 Run the extractor tests:
 
@@ -54,5 +58,14 @@ Run the Godot smoke test with a Godot 4.7 executable:
 godot --headless --path game -- --smoke-test
 ```
 
+Prototype controls are `WASD` to move, `E` to interact, `F` or left-click for an
+aura strike, `Space` to jump, `T` to preview the attacked Glade state, `R` to
+show or hide recovered source-layout proxies, and `F5` to save. After earning
+wings, hold `Shift` or the controller right bumper to fly.
+
+For development, append `-- --school-preview` to the Godot command to begin at
+the connected school campus without playing through the Glade opening first.
+
 See [docs/architecture.md](docs/architecture.md) for the unified-world and open
-content design.
+content design, and [docs/project-spark-format.md](docs/project-spark-format.md)
+for the recovered binary-format facts and confidence boundaries.

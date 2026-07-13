@@ -1,0 +1,54 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/combat/enemy.gd" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="KadeShape"]
+radius = 0.92
+height = 2.7
+
+[sub_resource type="CapsuleMesh" id="KadeMesh"]
+radius = 0.92
+height = 2.7
+
+[sub_resource type="StandardMaterial3D" id="KadeMaterial"]
+albedo_color = Color(0.08, 0.24, 0.58, 1)
+emission_enabled = true
+emission = Color(0.03, 0.14, 0.48, 1)
+emission_energy_multiplier = 0.75
+
+[node name="InsKade" type="CharacterBody3D"]
+script = ExtResource("1_enemy")
+max_health = 320
+move_speed = 3.7
+detection_range = 18.0
+attack_range = 2.2
+damage = 20
+enemy_id = &"ins_kade"
+defeated_flag = &"has_wings"
+quest_to_complete = &"wings_final"
+experience_reward = 250
+defeat_message = "Master Tripharin: Cadin, congratulations! You have truly earned your WINGS!"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.35, 0)
+shape = SubResource("KadeShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 1.35, 0)
+mesh = SubResource("KadeMesh")
+material_override = SubResource("KadeMaterial")
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 3.25, 0)
+text = "INS KADE"
+font_size = 54
+outline_size = 10
+billboard = 1
+
+[node name="Health" type="Label3D" parent="."]
+position = Vector3(0, 3.7, 0)
+text = "320 / 320"
+font_size = 34
+modulate = Color(0.55, 0.78, 1, 1)
+outline_size = 7
+billboard = 1

@@ -1,0 +1,44 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/combat/enemy.gd" id="1_enemy"]
+
+[sub_resource type="CapsuleShape3D" id="EnemyShape"]
+radius = 0.55
+height = 1.7
+
+[sub_resource type="CapsuleMesh" id="EnemyMesh"]
+radius = 0.55
+height = 1.7
+
+[sub_resource type="StandardMaterial3D" id="EnemyMaterial"]
+albedo_color = Color(0.32, 0.08, 0.42, 1)
+emission_enabled = true
+emission = Color(0.28, 0.02, 0.38, 1)
+emission_energy_multiplier = 0.7
+
+[node name="ForestShade" type="CharacterBody3D"]
+script = ExtResource("1_enemy")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.85, 0)
+shape = SubResource("EnemyShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.85, 0)
+mesh = SubResource("EnemyMesh")
+material_override = SubResource("EnemyMaterial")
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 2.15, 0)
+text = "FOREST SHADE"
+font_size = 40
+outline_size = 8
+billboard = 1
+
+[node name="Health" type="Label3D" parent="."]
+position = Vector3(0, 2.55, 0)
+text = "100 / 100"
+font_size = 30
+modulate = Color(1, 0.55, 0.65, 1)
+outline_size = 6
+billboard = 1

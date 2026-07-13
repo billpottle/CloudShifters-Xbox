@@ -2,12 +2,58 @@ extends Node
 
 signal story_flag_changed(flag_name: StringName, value: bool)
 signal progression_changed
+signal quest_changed(quest_id: StringName, state: String)
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 const SAVE_PATH := "user://cloud_shifters_save.json"
+const SCHOOL_BADGE_TARGETS := {
+	"rat_badge": 7,
+	"acorn_badge": 9,
+	"wrath_egg_badge": 10,
+	"monster_badge": 5,
+	"cave_badge": 3,
+	"tower_badge": 1,
+	"path_badge": 1,
+	"fire_ball_badge": 3,
+}
 
 var story_flags: Dictionary = {
 	"glade_attacked": false,
+	"first_shade_defeated": false,
+	"gregor_defeated": false,
+	"rat_badge_earned": false,
+	"has_wings": false,
+	"village_defended": false,
+	"cypher_defeated": false,
+}
+
+var quests: Dictionary = {
+	"help_lep": "not_started",
+	"clear_school_road": "locked",
+	"rat_badge": "locked",
+	"acorn_badge": "locked",
+	"wrath_egg_badge": "locked",
+	"monster_badge": "locked",
+	"cave_badge": "locked",
+	"tower_badge": "locked",
+	"path_badge": "locked",
+	"fire_ball_badge": "locked",
+	"wings_final": "locked",
+	"attacked_return": "locked",
+	"village_defense": "locked",
+	"defeat_cypher": "locked",
+}
+
+var quest_progress: Dictionary = {
+	"rat_badge": 0,
+	"acorn_badge": 0,
+	"wrath_egg_badge": 0,
+	"monster_badge": 0,
+	"cave_badge": 0,
+	"tower_badge": 0,
+	"path_badge": 0,
+	"fire_ball_badge": 0,
+	"village_defense": 0,
 }
 
 var player: Dictionary = {
@@ -23,7 +69,25 @@ var player: Dictionary = {
 
 
 func new_game() -> void:
-	story_flags = {"glade_attacked": false}
+	story_flags = {
+		"glade_attacked": false,
+		"first_shade_defeated": false,
+		"gregor_defeated": false,
+		"rat_badge_earned": false,
+		"has_wings": false,
+		"village_defended": false,
+		"cypher_defeated": false,
+	}
+	quests = {
+		"help_lep": "not_started",
+		"clear_school_road": "locked",
+		"wings_final": "locked",
+		"attacked_return": "locked",
+		"village_defense": "locked",
+		"defeat_cypher": "locked",
+	}
+	quest_progress = {"village_defense": 0}
+	_ensure_school_badges()
 	player = {
 		"level": 1,
 		"experience": 0,
@@ -54,10 +118,58 @@ func toggle_story_flag(flag_name: StringName) -> bool:
 	return value
 
 
+func get_quest_state(quest_id: StringName) -> String:
+	return str(quests.get(String(quest_id), "not_started"))
+
+
+func set_quest_state(quest_id: StringName, state: String) -> void:
+	if get_quest_state(quest_id) == state:
+		return
+	quests[String(quest_id)] = state
+	quest_changed.emit(quest_id, state)
+	progression_changed.emit()
+
+
+func get_quest_progress(quest_id: StringName) -> int:
+	return int(quest_progress.get(String(quest_id), 0))
+
+
+func set_quest_progress(quest_id: StringName, value: int) -> void:
+	quest_progress[String(quest_id)] = maxi(value, 0)
+	quest_changed.emit(quest_id, get_quest_state(quest_id))
+	progression_changed.emit()
+
+
+func get_school_badge_count() -> int:
+	var count := 0
+	for badge_id in SCHOOL_BADGE_TARGETS:
+		if get_quest_state(StringName(badge_id)) == "complete":
+			count += 1
+	return count
+
+
+func _ensure_school_badges() -> void:
+	for badge_id in SCHOOL_BADGE_TARGETS:
+		quests[badge_id] = str(quests.get(badge_id, "locked"))
+		quest_progress[badge_id] = int(quest_progress.get(badge_id, 0))
+
+
+func add_experience(amount: int) -> void:
+	player["experience"] = int(player.get("experience", 0)) + maxi(amount, 0)
+	progression_changed.emit()
+
+
+func set_player_health(value: int) -> void:
+	player["health"] = clampi(value, 0, int(player.get("max_health", 100)))
+	progression_changed.emit()
+
+
 func to_save_data() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
 		"story_flags": story_flags.duplicate(true),
+		"quests": quests.duplicate(true),
+		"quest_progress": quest_progress.duplicate(true),
 		"player": player.duplicate(true),
 	}
 
@@ -80,9 +192,26 @@ func load_game() -> Error:
 	if not parsed is Dictionary:
 		return ERR_PARSE_ERROR
 	var version := int(parsed.get("version", 0))
-	if version != SAVE_VERSION:
+	if version < 1 or version > SAVE_VERSION:
 		return ERR_FILE_UNRECOGNIZED
 	story_flags = parsed.get("story_flags", {}).duplicate(true)
+	story_flags["first_shade_defeated"] = bool(story_flags.get("first_shade_defeated", false))
+	story_flags["gregor_defeated"] = bool(story_flags.get("gregor_defeated", false))
+	story_flags["rat_badge_earned"] = bool(story_flags.get("rat_badge_earned", false))
+	story_flags["has_wings"] = bool(story_flags.get("has_wings", false))
+	story_flags["village_defended"] = bool(story_flags.get("village_defended", false))
+	story_flags["cypher_defeated"] = bool(story_flags.get("cypher_defeated", false))
+	quests = parsed.get(
+		"quests", {"help_lep": "not_started", "clear_school_road": "locked"}
+	).duplicate(true)
+	quests["clear_school_road"] = str(quests.get("clear_school_road", "locked"))
+	quests["wings_final"] = str(quests.get("wings_final", "locked"))
+	quests["attacked_return"] = str(quests.get("attacked_return", "locked"))
+	quests["village_defense"] = str(quests.get("village_defense", "locked"))
+	quests["defeat_cypher"] = str(quests.get("defeat_cypher", "locked"))
+	quest_progress = parsed.get("quest_progress", {"rat_badge": 0}).duplicate(true)
+	quest_progress["village_defense"] = int(quest_progress.get("village_defense", 0))
+	_ensure_school_badges()
 	player = parsed.get("player", {}).duplicate(true)
 	progression_changed.emit()
 	for key in story_flags:

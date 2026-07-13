@@ -41,6 +41,11 @@ The extractor also records raw placement matrices as candidates. They are kept
 separate from authored remake scenes until nested assembly coordinate spaces
 have been resolved.
 
+The detailed source manifest is not loaded in normal gameplay. A compact runtime
+layout contains only proven grouped roots, composed leaf placements, and summary
+metadata, keeping web downloads small while the reverse-engineering record
+remains available.
+
 ## Runtime systems
 
 - `GameState` owns campaign flags, player progression, and versioned saves.

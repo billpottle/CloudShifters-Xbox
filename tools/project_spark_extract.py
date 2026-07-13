@@ -31,6 +31,12 @@ CATALOG_MEMBERS = (
     "Project Spark/Assets/c9e5f84f41d092f2.assetdb",
     "Project Spark/Assets/dlc/merged.assetdb",
 )
+OBJECT_RECORD_PATTERN = re.compile(
+    rb"\x0d\x10(?P<urid>.{8})"
+    rb"\x0c(?:\x00){0,3}\xb0\xff\xb0(?P<record_type>.)"
+    rb"(?P<kind>PROP|ASMB|CHAR)",
+    re.DOTALL,
+)
 
 
 @dataclass(frozen=True)
@@ -203,6 +209,183 @@ def extract_placement_candidates(
     return candidates
 
 
+def _typed_uint(record: bytes, tag: bytes, value_type: int) -> int | None:
+    offset = record.find(tag)
+    if offset < 0 or offset + 9 > len(record) or record[offset + 4] != value_type:
+        return None
+    return int.from_bytes(record[offset + 5 : offset + 9], "big")
+
+
+def extract_object_records(
+    raw_level: bytes, asset_urls: dict[int, str]
+) -> list[dict[str, object]]:
+    """Decode the flat OBJS stream, including explicit assembly anchors.
+
+    Every serialized game object has a stable URID preamble followed by one of
+    PROP, ASMB, or CHAR. ASMB records expose a primary world anchor plus Spark's
+    grouped/count fields. Child ordering still needs more reverse engineering,
+    but these anchors are safe to visualize without treating local prop matrices
+    as world-space positions.
+    """
+
+    matches = list(OBJECT_RECORD_PATTERN.finditer(raw_level))
+    records: list[dict[str, object]] = []
+    for index, match in enumerate(matches):
+        start = match.start("kind")
+        end = matches[index + 1].start() if index + 1 < len(matches) else len(raw_level)
+        payload = raw_level[start:end]
+        urid = int.from_bytes(match.group("urid"), "big")
+        transforms: list[dict[str, object]] = []
+        for transform_match in re.finditer(rb"(?P<tag>D?TRAN)\x0b", payload):
+            matrix_offset = transform_match.end()
+            if matrix_offset + 64 > len(payload):
+                continue
+            matrix = list(struct.unpack(">16f", payload[matrix_offset : matrix_offset + 64]))
+            if not all(math.isfinite(value) for value in matrix):
+                continue
+            transforms.append(
+                {
+                    "tag": transform_match.group("tag").decode("ascii"),
+                    "position": [matrix[12], matrix[13], matrix[14]],
+                    "matrix_row_major": matrix,
+                }
+            )
+
+        scale = 1.0
+        scale_offset = payload.find(b"SCAL\x02")
+        if scale_offset >= 0 and scale_offset + 9 <= len(payload):
+            scale = struct.unpack(">f", payload[scale_offset + 5 : scale_offset + 9])[0]
+        kind = match.group("kind").decode("ascii")
+        source_url = asset_urls.get(urid)
+        record: dict[str, object] = {
+            "index": index,
+            "record_offset": start,
+            "kind": kind,
+            "record_type": match.group("record_type")[0],
+            "urid": f"0x{urid:016x}",
+            "source_url": source_url,
+            "replacement_asset": None,
+            "uniform_scale": scale,
+            "transforms": transforms,
+            "coordinate_resolution": (
+                "world_anchor" if kind == "ASMB" and transforms else "unresolved_member_or_world"
+            ),
+        }
+        if kind == "ASMB":
+            record["grouped"] = bool(_typed_uint(payload[:128], b"GRPD", 3))
+            record["member_count"] = _typed_uint(payload[:128], b"COUN", 1) or 0
+        records.append(record)
+    return records
+
+
+def _multiply_row_major(left: list[float], right: list[float]) -> list[float]:
+    return [
+        sum(left[row * 4 + inner] * right[inner * 4 + column] for inner in range(4))
+        for row in range(4)
+        for column in range(4)
+    ]
+
+
+def resolve_grouped_assembly_members(
+    object_records: list[dict[str, object]],
+) -> tuple[list[dict[str, object]], list[dict[str, object]], list[str]]:
+    """Resolve disjoint leaf runs owned by GRPD assembly records.
+
+    Microsoft's built-in ``objects.ass`` sample proves that COUN is the number
+    of leaf objects and that the ASMB marker can occur before the last leaf.
+    The stream is therefore partitioned with an unassigned-leaf queue. A root
+    consumes the most recent COUN leaves, either immediately or after enough
+    following leaves arrive. Nested, non-GRPD ASMB records do not consume a
+    leaf slot.
+    """
+
+    available: list[dict[str, object]] = []
+    groups: list[dict[str, object]] = []
+    placements: list[dict[str, object]] = []
+    warnings: list[str] = []
+    pending: dict[str, object] | None = None
+
+    def resolve(root: dict[str, object], mode: str) -> None:
+        nonlocal available
+        member_count = int(root["member_count"])
+        members = available[-member_count:]
+        del available[-member_count:]
+        root_transforms = root["transforms"]
+        if not root_transforms:
+            warnings.append(f"assembly {root['index']} has no transform")
+            return
+        parent_matrix = root_transforms[0]["matrix_row_major"]
+        parent_scale = float(root["uniform_scale"])
+        resolved_indexes: list[int] = []
+        for member in members:
+            transforms = member["transforms"]
+            if not transforms:
+                continue
+            local_matrix = list(transforms[0]["matrix_row_major"])
+            local_matrix[12] *= parent_scale
+            local_matrix[13] *= parent_scale
+            local_matrix[14] *= parent_scale
+            world_matrix = _multiply_row_major(local_matrix, parent_matrix)
+            member["coordinate_resolution"] = "resolved_group_leaf"
+            member["parent_assembly_index"] = root["index"]
+            member["resolved_world_position"] = world_matrix[12:15]
+            member["resolved_world_matrix_row_major"] = world_matrix
+            member["resolved_uniform_scale"] = (
+                float(member["uniform_scale"]) * parent_scale
+            )
+            resolved_indexes.append(int(member["index"]))
+            placements.append(
+                {
+                    "object_index": member["index"],
+                    "kind": member["kind"],
+                    "source_url": member["source_url"],
+                    "replacement_asset": None,
+                    "parent_assembly_index": root["index"],
+                    "position": world_matrix[12:15],
+                    "uniform_scale": member["resolved_uniform_scale"],
+                    "confidence": "resolved_group_leaf",
+                }
+            )
+        groups.append(
+            {
+                "assembly_index": root["index"],
+                "member_count": member_count,
+                "resolved_member_count": len(resolved_indexes),
+                "member_indexes": resolved_indexes,
+                "marker_position": mode,
+            }
+        )
+
+    for record in object_records:
+        if record["kind"] != "ASMB":
+            available.append(record)
+            if pending is not None and len(available) >= int(pending["member_count"]):
+                resolve(pending, "before_final_members")
+                pending = None
+            continue
+        if not bool(record.get("grouped", False)):
+            continue
+        member_count = int(record.get("member_count", 0))
+        if member_count <= 0:
+            continue
+        if pending is not None:
+            warnings.append(
+                f"assembly {record['index']} encountered while {pending['index']} was pending"
+            )
+            continue
+        if len(available) >= member_count:
+            resolve(record, "after_members")
+        else:
+            pending = record
+
+    if pending is not None:
+        warnings.append(
+            f"assembly {pending['index']} ended with only {len(available)}/"
+            f"{pending['member_count']} members available"
+        )
+    return groups, placements, warnings
+
+
 def extract_level(path: Path, asset_urls: dict[int, str]) -> dict[str, object]:
     data = path.read_bytes()
     chunks = parse_chunks(data)
@@ -227,6 +410,26 @@ def extract_level(path: Path, asset_urls: dict[int, str]) -> dict[str, object]:
     mapped_urls = [asset_urls[urid] for urid in unique_urids if urid in asset_urls]
     categories = Counter(asset_category(url) for url in mapped_urls)
     placement_candidates = extract_placement_candidates(raw_level, asset_urls)
+    object_records = extract_object_records(raw_level, asset_urls)
+    assembly_groups, resolved_placements, group_warnings = (
+        resolve_grouped_assembly_members(object_records)
+    )
+    assembly_anchors = [
+        {
+            "object_index": record["index"],
+            "record_offset": record["record_offset"],
+            "position": record["transforms"][0]["position"],
+            "matrix_row_major": record["transforms"][0]["matrix_row_major"],
+            "transform_tag": record["transforms"][0]["tag"],
+            "uniform_scale": record["uniform_scale"],
+            "grouped": record["grouped"],
+            "member_count": record["member_count"],
+        }
+        for record in object_records
+        if record["kind"] == "ASMB"
+        and record["transforms"]
+        and bool(record.get("grouped", False))
+    ]
 
     serialized_counts = {
         "probable_game_objects": raw_level.count(b"GAMO"),
@@ -269,6 +472,26 @@ def extract_level(path: Path, asset_urls: dict[int, str]) -> dict[str, object]:
             ),
             "coordinate_space": "mixed; nested assembly hierarchy is not yet resolved",
         },
+        "object_records": object_records,
+        "object_record_summary": {
+            "count": len(object_records),
+            "kinds": dict(sorted(Counter(record["kind"] for record in object_records).items())),
+        },
+        "assembly_anchors": assembly_anchors,
+        "assembly_anchor_summary": {
+            "count": len(assembly_anchors),
+            "coordinate_space": "root anchors from explicit grouped ASMB records",
+        },
+        "resolved_assembly_groups": assembly_groups,
+        "resolved_placements": resolved_placements,
+        "group_resolution_summary": {
+            "group_count": len(assembly_groups),
+            "member_count": sum(
+                int(group["member_count"]) for group in assembly_groups
+            ),
+            "placement_count": len(resolved_placements),
+            "warnings": group_warnings,
+        },
     }
 
 
@@ -284,7 +507,7 @@ def build_manifest(level_paths: Iterable[Path], asset_urls: dict[int, str]) -> d
         if int(urid_text, 16) in asset_urls:
             mapped += 1
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "campaign": {
             "title": "Cloud Shifters",
             "structure": "one_coherent_campaign",
@@ -301,6 +524,37 @@ def build_manifest(level_paths: Iterable[Path], asset_urls: dict[int, str]) -> d
     }
 
 
+def build_runtime_layout(manifest: dict[str, object]) -> dict[str, object]:
+    """Create the compact subset that ships with playable builds."""
+
+    regions = []
+    for level in manifest["source_regions"]:  # type: ignore[index]
+        regions.append(
+            {
+                "source_file": level["source_file"],
+                "title": level["title"],
+                "source_sha256": level["source_sha256"],
+                "assembly_anchors": [
+                    {
+                        "object_index": anchor["object_index"],
+                        "position": anchor["position"],
+                        "uniform_scale": anchor["uniform_scale"],
+                        "grouped": anchor["grouped"],
+                        "member_count": anchor["member_count"],
+                    }
+                    for anchor in level["assembly_anchors"]
+                ],
+                "resolved_placements": level["resolved_placements"],
+            }
+        )
+    return {
+        "schema_version": 1,
+        "campaign": manifest["campaign"],
+        "asset_catalog": manifest["asset_catalog"],
+        "source_regions": regions,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("levels", nargs="+", type=Path, help="Project Spark .lvl files")
@@ -313,6 +567,11 @@ def parse_args() -> argparse.Namespace:
         help="extracted SQLite asset database; may be repeated",
     )
     parser.add_argument("--output", required=True, type=Path, help="JSON manifest path")
+    parser.add_argument(
+        "--runtime-output",
+        type=Path,
+        help="optional compact JSON layout for inclusion in playable builds",
+    )
     return parser.parse_args()
 
 
@@ -328,11 +587,20 @@ def main() -> int:
         args.output.write_text(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        if args.runtime_output:
+            runtime_layout = build_runtime_layout(manifest)
+            args.runtime_output.parent.mkdir(parents=True, exist_ok=True)
+            args.runtime_output.write_text(
+                json.dumps(runtime_layout, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
     print(
         f"wrote {args.output}: {len(manifest['source_regions'])} regions, "
         f"{manifest['asset_catalog']['mapped_unique_urids']}/"
         f"{manifest['asset_catalog']['unique_referenced_urids']} URIDs mapped"
     )
+    if args.runtime_output:
+        print(f"wrote compact runtime layout to {args.runtime_output}")
     return 0
 
 

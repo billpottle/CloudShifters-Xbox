@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/interaction/final_school_door.gd" id="1_door"]
+
+[sub_resource type="BoxShape3D" id="DoorShape"]
+size = Vector3(8, 6, 1)
+
+[sub_resource type="BoxMesh" id="DoorMesh"]
+size = Vector3(8, 6, 1)
+
+[sub_resource type="StandardMaterial3D" id="DoorMaterial"]
+albedo_color = Color(0.03, 0.58, 0.18, 1)
+roughness = 0.72
+
+[node name="BigGreenDoor" type="StaticBody3D"]
+script = ExtResource("1_door")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 3, 0)
+shape = SubResource("DoorShape")
+
+[node name="Door" type="MeshInstance3D" parent="."]
+position = Vector3(0, 3, 0)
+mesh = SubResource("DoorMesh")
+material_override = SubResource("DoorMaterial")
+
+[node name="Label" type="Label3D" parent="."]
+position = Vector3(0, 7, 0)
+text = "8 BADGES REQUIRED"
+font_size = 48
+outline_size = 10
+billboard = 1
+

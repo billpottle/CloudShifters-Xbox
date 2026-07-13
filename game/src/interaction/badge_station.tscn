@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/interaction/badge_station.gd" id="1_station"]
+
+[sub_resource type="CapsuleShape3D" id="StationShape"]
+radius = 0.46
+height = 1.85
+
+[sub_resource type="CapsuleMesh" id="StationMesh"]
+radius = 0.46
+height = 1.85
+
+[sub_resource type="StandardMaterial3D" id="StationMaterial"]
+albedo_color = Color(0.08, 0.58, 0.22, 1)
+roughness = 0.8
+
+[node name="BadgeStation" type="StaticBody3D"]
+script = ExtResource("1_station")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.925, 0)
+shape = SubResource("StationShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.925, 0)
+mesh = SubResource("StationMesh")
+material_override = SubResource("StationMaterial")
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 2.3, 0)
+text = "BADGE INSTRUCTOR"
+font_size = 36
+outline_size = 8
+billboard = 1
+

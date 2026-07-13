@@ -1,0 +1,26 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/interaction/challenge_token.gd" id="1_token"]
+
+[sub_resource type="SphereShape3D" id="TokenShape"]
+radius = 0.55
+
+[sub_resource type="SphereMesh" id="TokenMesh"]
+radius = 0.48
+height = 0.96
+
+[node name="ChallengeToken" type="Area3D"]
+script = ExtResource("1_token")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("TokenShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+mesh = SubResource("TokenMesh")
+
+[node name="Label" type="Label3D" parent="."]
+position = Vector3(0, 1.0, 0)
+text = "TARGET"
+font_size = 28
+outline_size = 6
+billboard = 1

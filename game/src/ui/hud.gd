@@ -1,7 +1,13 @@
 extends CanvasLayer
 
 var world_state_label: Label
+var region_label: Label
 var status_label: Label
+var health_label: Label
+var quest_label: Label
+var interaction_label: Label
+var dialogue_label: Label
+var message_serial := 0
 
 
 func _ready() -> void:
@@ -32,8 +38,38 @@ func _ready() -> void:
 	world_state_label.add_theme_font_size_override("font_size", 18)
 	layout.add_child(world_state_label)
 
+	region_label = Label.new()
+	region_label.text = "Region: Glade"
+	region_label.add_theme_font_size_override("font_size", 17)
+	region_label.add_theme_color_override("font_color", Color(0.68, 0.9, 1.0))
+	layout.add_child(region_label)
+
+	health_label = Label.new()
+	health_label.add_theme_font_size_override("font_size", 17)
+	health_label.add_theme_color_override("font_color", Color(1.0, 0.72, 0.72))
+	layout.add_child(health_label)
+
+	quest_label = Label.new()
+	quest_label.add_theme_font_size_override("font_size", 16)
+	quest_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48))
+	layout.add_child(quest_label)
+	_update_quest(&"help_lep", GameState.get_quest_state(&"help_lep"))
+	GameState.quest_changed.connect(_update_quest)
+
+	interaction_label = Label.new()
+	interaction_label.add_theme_font_size_override("font_size", 17)
+	interaction_label.add_theme_color_override("font_color", Color(0.72, 1.0, 0.9))
+	layout.add_child(interaction_label)
+
+	dialogue_label = Label.new()
+	dialogue_label.custom_minimum_size = Vector2(650, 0)
+	dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialogue_label.add_theme_font_size_override("font_size", 18)
+	dialogue_label.add_theme_color_override("font_color", Color(1.0, 0.95, 0.78))
+	layout.add_child(dialogue_label)
+
 	status_label = Label.new()
-	status_label.text = "WASD / left stick: move   Space / A: jump   T: story-state preview   F5: save"
+	status_label.text = "WASD: move   E: interact   F/click: strike   Space: jump   Shift/RB: fly with wings"
 	status_label.add_theme_font_size_override("font_size", 14)
 	layout.add_child(status_label)
 
@@ -50,7 +86,7 @@ func _ready() -> void:
 
 func _source_summary() -> String:
 	var fallback := "Unified world prototype • Glade source region"
-	var path := "res://data/source/source_manifest.json"
+	var path := "res://data/runtime/recovered_layouts.json"
 	if not FileAccess.file_exists(path):
 		return fallback
 	var file := FileAccess.open(path, FileAccess.READ)
@@ -61,10 +97,19 @@ func _source_summary() -> String:
 		return fallback
 	var campaign: Dictionary = parsed.get("campaign", {})
 	var catalog: Dictionary = parsed.get("asset_catalog", {})
-	return "Unified campaign • %d recovered regions • %d/%d source asset IDs named" % [
+	var assembly_count := 0
+	var resolved_count := 0
+	for region in parsed.get("source_regions", []):
+		if region is Dictionary and region.get("source_file", "") == "182738051.lvl":
+			assembly_count = region.get("assembly_anchors", []).size()
+			resolved_count = region.get("resolved_placements", []).size()
+			break
+	return "Unified campaign • %d regions • %d/%d IDs named • %d groups / %d objects placed" % [
 		int(campaign.get("source_region_count", 0)),
 		int(catalog.get("mapped_unique_urids", 0)),
 		int(catalog.get("unique_referenced_urids", 0)),
+		assembly_count,
+		resolved_count,
 	]
 
 
@@ -77,7 +122,93 @@ func set_world_state(attacked: bool) -> void:
 	)
 
 
+func set_region(region_name: String) -> void:
+	region_label.text = "Region: %s" % region_name
+
+
+func bind_player(player: Node) -> void:
+	player.health_changed.connect(set_health)
+	player.interaction_target_changed.connect(set_interaction_prompt)
+	player.message_requested.connect(show_message)
+	set_health(
+		int(GameState.player.get("health", 100)), int(GameState.player.get("max_health", 100))
+	)
+
+
+func set_health(current: int, maximum: int) -> void:
+	health_label.text = "Health: %d / %d" % [current, maximum]
+
+
+func set_interaction_prompt(prompt: String) -> void:
+	interaction_label.text = prompt
+
+
+func _update_quest(_quest_id: StringName, state: String) -> void:
+	var help_state := GameState.get_quest_state(&"help_lep")
+	var road_state := GameState.get_quest_state(&"clear_school_road")
+	if help_state != "complete":
+		state = help_state
+		match state:
+			"active":
+				quest_label.text = (
+					"Objective: Return to Lep"
+					if GameState.get_story_flag(&"first_shade_defeated")
+					else "Objective: Defeat the forest shade"
+				)
+			_:
+				quest_label.text = "Objective: Speak with Lep"
+		return
+	if road_state != "complete":
+		match road_state:
+			"active":
+				quest_label.text = "Objective: Defeat Gregor at the school road"
+			_:
+				quest_label.text = "Objective complete: Help Lep"
+		return
+	var active_badge := ""
+	for badge_id in GameState.SCHOOL_BADGE_TARGETS:
+		if GameState.get_quest_state(StringName(badge_id)) == "active":
+			active_badge = badge_id
+			break
+	var badge_count := GameState.get_school_badge_count()
+	if not active_badge.is_empty():
+		var target := int(GameState.SCHOOL_BADGE_TARGETS[active_badge])
+		quest_label.text = "%s: %d / %d   •   TROPHIES: %d / 8" % [
+			_badge_title(active_badge),
+			GameState.get_quest_progress(StringName(active_badge)),
+			target,
+			badge_count,
+		]
+	elif badge_count >= 8:
+		quest_label.text = "All 8 trophies activated: Enter the big green door"
+	else:
+		quest_label.text = "TROPHIES ACTIVATED: %d / 8 • Find a green awning" % badge_count
+
+
+func _badge_title(badge_id: String) -> String:
+	match badge_id:
+		"rat_badge": return "RATS CAUGHT"
+		"acorn_badge": return "RED ACORNS"
+		"wrath_egg_badge": return "WRATH EGGS"
+		"monster_badge": return "MONSTERS DEFEATED"
+		"cave_badge": return "CAVE GUARDIANS"
+		"fire_ball_badge": return "FIRE BALLS"
+		"tower_badge": return "TOWER TROPHY"
+		"path_badge": return "PATH TROPHY"
+		_: return "BADGE PROGRESS"
+
+
+func show_message(message: String) -> void:
+	message_serial += 1
+	var serial := message_serial
+	dialogue_label.text = message
+	_update_quest(&"help_lep", GameState.get_quest_state(&"help_lep"))
+	await get_tree().create_timer(4.5).timeout
+	if serial == message_serial:
+		dialogue_label.text = ""
+
+
 func show_status(message: String) -> void:
 	status_label.text = message
 	await get_tree().create_timer(2.0).timeout
-	status_label.text = "WASD / left stick: move   Space / A: jump   T: story-state preview   F5: save"
+	status_label.text = "WASD: move   E: interact   F/click: strike   Space: jump   Shift/RB: fly with wings"

@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/interaction/tal_npc.gd" id="1_tal"]
+
+[sub_resource type="CapsuleShape3D" id="TalShape"]
+radius = 0.48
+height = 1.9
+
+[sub_resource type="CapsuleMesh" id="TalMesh"]
+radius = 0.48
+height = 1.9
+
+[sub_resource type="StandardMaterial3D" id="TalMaterial"]
+albedo_color = Color(0.2, 0.42, 0.76, 1)
+roughness = 0.76
+
+[node name="Tal" type="StaticBody3D"]
+script = ExtResource("1_tal")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.95, 0)
+shape = SubResource("TalShape")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.95, 0)
+mesh = SubResource("TalMesh")
+material_override = SubResource("TalMaterial")
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 2.35, 0)
+text = "TAL"
+font_size = 44
+outline_size = 8
+billboard = 1
+
