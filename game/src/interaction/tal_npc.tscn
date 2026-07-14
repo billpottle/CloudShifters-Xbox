@@ -30,10 +30,15 @@ material_override = SubResource("TalMaterial")
 
 [node name="Visual" parent="." instance=ExtResource("2_visual")]
 skin_color = Color(0.68, 0.46, 0.32, 1)
-hair_color = Color(0.12, 0.07, 0.04, 1)
-tunic_color = Color(0.1, 0.32, 0.72, 1)
-accent_color = Color(0.42, 0.72, 0.94, 1)
+hair_color = Color(0.025, 0.035, 0.05, 1)
+tunic_color = Color(0.1, 0.12, 0.13, 1)
+trouser_color = Color(0.045, 0.13, 0.08, 1)
+boot_color = Color(0.24, 0.12, 0.055, 1)
+accent_color = Color(0.22, 0.62, 0.18, 1)
+eye_color = Color(0.08, 0.38, 0.16, 1)
 broadness = 1.08
+has_armguard = true
+show_wings = true
 
 [node name="Name" type="Label3D" parent="."]
 position = Vector3(0, 2.35, 0)

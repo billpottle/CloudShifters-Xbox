@@ -134,7 +134,7 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 func _apply_story_state(attacked: bool) -> void:
 	attacked_overlay.visible = attacked
 	ground_material.albedo_color = (
-		Color(0.2, 0.27, 0.16) if attacked else Color(0.34, 0.58, 0.23)
+		Color(0.14, 0.2, 0.1) if attacked else Color(0.18, 0.48, 0.09)
 	)
 	world_state_changed.emit(attacked)
 
@@ -142,34 +142,41 @@ func _apply_story_state(attacked: bool) -> void:
 func _build_environment() -> void:
 	var environment := Environment.new()
 	sky_material = ProceduralSkyMaterial.new()
-	sky_material.sky_top_color = Color(0.055, 0.29, 0.58)
-	sky_material.sky_horizon_color = Color(0.64, 0.84, 0.94)
-	sky_material.ground_bottom_color = Color(0.16, 0.24, 0.27)
-	sky_material.ground_horizon_color = Color(0.62, 0.74, 0.72)
-	sky_material.sky_curve = 0.22
+	sky_material.sky_top_color = Color(0.012, 0.14, 0.46)
+	sky_material.sky_horizon_color = Color(0.3, 0.74, 0.97)
+	sky_material.ground_bottom_color = Color(0.075, 0.13, 0.18)
+	sky_material.ground_horizon_color = Color(0.5, 0.69, 0.72)
+	sky_material.sky_curve = 0.3
 	sky_material.ground_curve = 0.14
-	sky_material.sun_angle_max = 19.0
-	sky_material.sun_curve = 0.08
+	sky_material.sun_angle_max = 12.0
+	sky_material.sun_curve = 0.12
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = sky
-	environment.background_energy_multiplier = 0.82
+	environment.background_energy_multiplier = 0.72
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	environment.ambient_light_color = Color(0.69, 0.78, 0.88)
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_color = Color(0.46, 0.62, 0.8)
+	environment.ambient_light_energy = 0.55
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	environment.tonemap_exposure = 1.02
+	environment.tonemap_exposure = 1.0
 	environment.adjustment_enabled = true
-	environment.adjustment_brightness = 0.97
-	environment.adjustment_contrast = 1.08
-	environment.adjustment_saturation = 0.9
+	environment.adjustment_brightness = 0.98
+	environment.adjustment_contrast = 1.2
+	environment.adjustment_saturation = 1.08
+	environment.ssao_enabled = true
+	environment.ssao_radius = 2.1
+	environment.ssao_intensity = 2.2
+	environment.ssao_power = 1.25
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.7
+	environment.glow_bloom = 0.12
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.7, 0.82, 0.9)
 	environment.fog_light_energy = 0.55
-	environment.fog_density = 0.00085
-	environment.fog_sky_affect = 0.28
+	environment.fog_density = 0.0008
+	environment.fog_sky_affect = 0.34
 	world_environment = WorldEnvironment.new()
 	world_environment.environment = environment
 	add_child(world_environment)
@@ -178,22 +185,24 @@ func _build_environment() -> void:
 	sun.rotation_degrees = Vector3(-48.0, -32.0, 0.0)
 	sun.light_color = Color(1.0, 0.91, 0.77)
 	sun.light_energy = 1.18
-	sun.light_angular_distance = 1.4
+	sun.light_angular_distance = 1.05
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 180.0
+	sun.shadow_opacity = 0.58
+	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 
 	var sky_fill := DirectionalLight3D.new()
 	sky_fill.rotation_degrees = Vector3(-28.0, 144.0, 0.0)
 	sky_fill.light_color = Color(0.35, 0.55, 0.82)
-	sky_fill.light_energy = 0.16
+	sky_fill.light_energy = 0.2
 	sky_fill.shadow_enabled = false
 	add_child(sky_fill)
 
 
 func _build_glade_base() -> void:
 	ground_material = _material(
-		Color(0.34, 0.58, 0.23), "res://assets/textures/glade_grass.png", 0.065
+		Color(0.18, 0.48, 0.09), "res://assets/textures/glade_grass.png", 0.065
 	)
 	terrain_factory.create_heightfield(
 		base_region,
@@ -223,7 +232,7 @@ func _build_glade_base() -> void:
 		)
 
 	var path_material := _material(
-		Color(0.78, 0.64, 0.48), "res://assets/textures/glade_path.png", 0.09
+		Color(0.67, 0.42, 0.18), "res://assets/textures/glade_path.png", 0.09
 	)
 	terrain_factory.create_path_ribbon(
 		base_region,
@@ -267,13 +276,57 @@ func _build_glade_base() -> void:
 		_forest_mound_height,
 		true
 	)
-	for index in range(6):
+	var forest_trail_points := PackedVector3Array()
+	for trail_point in [
+		Vector3(7, 0, 13),
+		Vector3(14, 0, 13),
+		Vector3(21, 0, 10),
+		Vector3(28, 0, 6),
+		Vector3(35, 0, 1),
+		Vector3(43, 0, -5),
+	]:
+		var grounded_point: Vector3 = trail_point
+		grounded_point.y = glade_surface_height(trail_point) + 0.09
+		forest_trail_points.append(_world_position(grounded_point))
+	terrain_factory.create_path_ribbon(
+		base_region,
+		"ForestTrail",
+		forest_trail_points,
+		4.6 * WORLD_SPAN_SCALE,
+		path_material,
+		7,
+		0.14
+	)
+	var cloudwalk_points := [
+		Vector3(-38.0, 0.1, -3.2),
+		Vector3(-35.5, 0.75, -3.7),
+		Vector3(-33.0, 1.4, -4.15),
+		Vector3(-30.5, 2.05, -4.55),
+		Vector3(-28.0, 2.65, -4.8),
+		Vector3(-25.5, 3.05, -5.0),
+		Vector3(-23.0, 3.35, -5.1),
+		Vector3(-20.5, 2.75, -5.0),
+		Vector3(-18.0, 2.0, -4.75),
+		Vector3(-15.5, 1.25, -4.35),
+		Vector3(-13.0, 0.45, -3.8),
+	]
+	for index in range(cloudwalk_points.size()):
 		prop_factory.create_cloud(
 			base_region,
-			"CloudRoad_%02d" % index,
-			_world_position(Vector3(-29 + float(index) * 2.8, 3.5 + sin(float(index) * 0.8) * 0.35, -5)),
-			0.8
+			"GladeCloudwalk_%02d" % index,
+			_world_position(cloudwalk_points[index]),
+			0.92 if index < 5 else 0.86
 		)
+	world_visual_factory.create_ambient_motes(
+		base_region,
+		"CloudwalkMist",
+		_world_position(Vector3(-25.5, 2.45, -4.6)),
+		Vector3(24.0, 2.4, 5.0),
+		82,
+		Color(0.7, 0.9, 1.0, 0.38),
+		0.11,
+		0.16
+	)
 	for index in range(18):
 		var angle := float(index) * 1.83
 		var radius := 48.0 if index == 0 else 30.0 + float(index % 5) * 5.5
@@ -291,6 +344,7 @@ func _build_glade_base() -> void:
 			0.55 + float(index % 3) * 0.18
 		)
 	_build_glade_visual_layers()
+	_build_glade_landmarks()
 
 	_create_label(base_region, "GLADE", Vector3(0, 5.5, 9), Color(0.85, 1.0, 0.82))
 	_create_label(base_region, "SCHOOL", Vector3(0, 11.5, -34), Color(0.9, 0.94, 1.0))
@@ -317,7 +371,7 @@ func _build_glade_visual_layers() -> void:
 		"WestGladeMeadowGrass",
 		_world_position(Vector3(-39, 0.08, -58)),
 		Vector2(33 * WORLD_SPAN_SCALE, 92 * WORLD_SPAN_SCALE),
-		230,
+		780,
 		7319,
 		Color(0.24, 0.53, 0.12)
 	)
@@ -326,9 +380,27 @@ func _build_glade_visual_layers() -> void:
 		"EastGladeMeadowGrass",
 		_world_position(Vector3(39, 0.08, -58)),
 		Vector2(33 * WORLD_SPAN_SCALE, 92 * WORLD_SPAN_SCALE),
-		230,
+		780,
 		9221,
 		Color(0.29, 0.6, 0.14)
+	)
+	world_visual_factory.create_wildflower_field(
+		base_region,
+		"WestGladeWildflowers",
+		_world_position(Vector3(-14, 0.13, -7)),
+		Vector2(9 * WORLD_SPAN_SCALE, 31 * WORLD_SPAN_SCALE),
+		520,
+		10517,
+		Color(0.92, 1.0, 0.9)
+	)
+	world_visual_factory.create_wildflower_field(
+		base_region,
+		"EastGladeWildflowers",
+		_world_position(Vector3(14, 0.13, -7)),
+		Vector2(9 * WORLD_SPAN_SCALE, 31 * WORLD_SPAN_SCALE),
+		520,
+		12539,
+		Color(1.0, 0.36, 0.3)
 	)
 	var pond_center := _world_position(Vector3(-34, 0.16, -10))
 	world_visual_factory.create_water(
@@ -362,6 +434,157 @@ func _build_glade_visual_layers() -> void:
 		0.22,
 		0.095
 	)
+
+
+func _build_glade_landmarks() -> void:
+	world_visual_factory.create_cloud_sea(
+		base_region,
+		"CloudlandsLowerSea",
+		_world_position(Vector3(0, -9.5, -88)),
+		Vector2(680, 980)
+	)
+	world_visual_factory.create_rainbow_arc(
+		base_region,
+		"WesternRainbow",
+		_world_position(Vector3(-62, -3.0, -82)),
+		31.0,
+		0.08
+	)
+	world_visual_factory.create_rainbow_arc(
+		base_region,
+		"AcademyRainbow",
+		_world_position(Vector3(74, -4.0, -176)),
+		38.0,
+		-0.12
+	)
+	world_visual_factory.create_sky_beacon(
+		base_region,
+		"AcademySkyBeacon",
+		_world_position(Vector3(0, 0.0, -214)),
+		138.0
+	)
+
+	prop_factory.create_stone_arch(
+		base_region,
+		"GladeRoadArch",
+		_glade_grounded_position(Vector3(0, 0, -30.5), 0.0),
+		1.25
+	)
+	for side in [-1.0, 1.0]:
+		for index in range(3):
+			var hedge := prop_factory.create_hedge(
+				base_region,
+				"SchoolRoadHedge_%s_%02d" % ["L" if side < 0 else "R", index],
+				_glade_grounded_position(
+					Vector3(side * 6.25, 0, -17.0 - float(index) * 4.0), 0.0
+				),
+				1.08
+			)
+			hedge.rotation.y = PI * 0.5
+
+	var ancient_tree_definitions := [
+		[Vector3(-31, 0, 20), 1.08, 0.2],
+		[Vector3(-29, 0, -2), 1.22, -0.35],
+		[Vector3(-43, 0, -18), 1.04, 0.7],
+		[Vector3(27, 0, 20), 1.2, -0.42],
+		[Vector3(36, 0, 10), 1.34, 0.48],
+		[Vector3(43, 0, -5), 1.16, -0.7],
+		[Vector3(29, 0, -17), 1.26, 0.3],
+		[Vector3(48, 0, -31), 1.12, -0.18],
+		[Vector3(-47, 0, -36), 1.08, 0.54],
+	]
+	for index in range(ancient_tree_definitions.size()):
+		var definition: Array = ancient_tree_definitions[index]
+		var authored_position: Vector3 = definition[0]
+		var tree := prop_factory.create_ancient_tree(
+			base_region,
+			"AncientGladeTree_%02d" % index,
+			_glade_grounded_position(authored_position, -0.08),
+			float(definition[1])
+		)
+		tree.rotation.y = float(definition[2])
+
+	var forest_flower_centers := [
+		Vector3(16, 0, 20),
+		Vector3(22, 0, 4),
+		Vector3(31, 0, 11),
+		Vector3(40, 0, -8),
+	]
+	for index in range(forest_flower_centers.size()):
+		var flower_center: Vector3 = forest_flower_centers[index]
+		flower_center.y = glade_surface_height(flower_center) + 0.12
+		world_visual_factory.create_wildflower_field(
+			base_region,
+			"ForestWhiteFlowers_%02d" % index,
+			_world_position(flower_center),
+			Vector2(4.0 * WORLD_SPAN_SCALE, 4.2 * WORLD_SPAN_SCALE),
+			190,
+			31019 + index * 719,
+			Color(0.9, 1.0, 0.86) if index % 2 == 0 else Color(1.0, 0.24, 0.18)
+		)
+		world_visual_factory.create_grass_field(
+			base_region,
+			"ForestGroundCover_%02d" % index,
+			_world_position(flower_center + Vector3(0, -0.035, 0)),
+			Vector2(5.5 * WORLD_SPAN_SCALE, 5.8 * WORLD_SPAN_SCALE),
+			320,
+			35027 + index * 887,
+			Color(0.13, 0.4, 0.065)
+		)
+
+	var young_tree_definitions := [
+		[Vector3(12, 0, 20), 1.2],
+		[Vector3(18, 0, 1), 1.3],
+		[Vector3(24, 0, 18), 1.42],
+		[Vector3(29, 0, -4), 1.18],
+		[Vector3(35, 0, 14), 1.38],
+		[Vector3(42, 0, 4), 1.28],
+		[Vector3(48, 0, -12), 1.34],
+	]
+	for index in range(young_tree_definitions.size()):
+		var tree_definition: Array = young_tree_definitions[index]
+		var young_position: Vector3 = tree_definition[0]
+		var young_tree := prop_factory.create_tree(
+			base_region,
+			"ForestCanopyTree_%02d" % index,
+			_glade_grounded_position(young_position, -0.04),
+			float(tree_definition[1])
+		)
+		young_tree.rotation.y = float(index) * 1.37
+
+	for log_definition in [
+		[Vector3(17, 0, 15), 0.35],
+		[Vector3(34, 0, 1), -0.58],
+		[Vector3(23, 0, -16), 0.82],
+		[Vector3(-38, 0, -12), -0.28],
+	]:
+		var log_position: Vector3 = log_definition[0]
+		var log := prop_factory.create_fallen_log(
+			base_region,
+			"ForestFall_%s" % str(log_position),
+			_glade_grounded_position(log_position, 0.0),
+			0.9
+		)
+		log.rotation.y = float(log_definition[1])
+
+	var waterfall_stone := _material(
+		Color(0.22, 0.3, 0.32), "res://assets/textures/castle_stone.png", 0.24
+	)
+	_create_box(
+		base_region,
+		"PondWaterfallLedge",
+		Vector3(-34, 1.65, -17.2),
+		Vector3(10.5, 3.3, 2.6),
+		waterfall_stone,
+		true
+	)
+	for index in range(9):
+		prop_factory.create_rock(
+			base_region,
+			"WaterfallRock_%02d" % index,
+			_world_position(Vector3(-43.0 + float(index) * 2.2, 0.0, -16.1 - float(index % 2) * 1.7)),
+			0.72 + float(index % 3) * 0.15
+		)
 
 
 func _build_recovered_assembly_layout() -> void:
@@ -439,22 +662,19 @@ func _build_recovered_assembly_layout() -> void:
 
 func _build_gameplay_slice() -> void:
 	var lep = QUEST_NPC_SCENE.instantiate()
-	lep.position = _world_position(Vector3(8.0, 0.0, 5.0))
+	lep.position = _glade_grounded_position(Vector3(8.0, 0.0, 5.0))
 	lep.message_requested.connect(message_requested.emit)
 	add_child(lep)
 	if not GameState.get_story_flag(&"first_shade_defeated"):
 		var shade = ENEMY_SCENE.instantiate()
-		shade.position = _world_position(Vector3(18.0, 0.0, -5.0))
+		shade.position = _glade_grounded_position(Vector3(18.0, 0.0, -5.0))
 		shade.message_requested.connect(message_requested.emit)
 		add_child(shade)
-	var barrier_material := _material(Color(0.72, 0.08, 0.04, 0.92))
-	school_gate = _create_box(
+	school_gate = prop_factory.create_portcullis(
 		base_region,
 		"SchoolRoadBarrier",
-		Vector3(0.0, 1.25, -25.5),
-		Vector3(8.5, 2.5, 0.8),
-		barrier_material,
-		true
+		_world_position(Vector3(0.0, 0.0, -27.8)),
+		1.18
 	)
 	school_gate_label = _create_label(
 		base_region, "SCHOOL ROAD BLOCKED", Vector3(0, 4.0, -25.5), Color(1.0, 0.4, 0.2)
@@ -491,6 +711,14 @@ func _build_school_region() -> void:
 		Vector2(25 * WORLD_SPAN_SCALE, 20 * WORLD_SPAN_SCALE),
 		campus_material,
 		0.8
+	)
+	_create_checker_court(
+		base_region,
+		"SchoolEntryCourt",
+		Vector3(0, 0.095, -43.0),
+		Vector2(18, 11),
+		10,
+		6
 	)
 	prop_factory.create_school_wing(
 		base_region, "SchoolWestWing", _world_position(Vector3(-17, 0, -60)), 1.0
@@ -553,7 +781,7 @@ func _build_school_visual_layers() -> void:
 		"WestAcademyGrass",
 		_world_position(Vector3(-42, 0.1, -126)),
 		Vector2(22 * WORLD_SPAN_SCALE, 76 * WORLD_SPAN_SCALE),
-		180,
+		540,
 		4403,
 		Color(0.21, 0.48, 0.11)
 	)
@@ -562,9 +790,27 @@ func _build_school_visual_layers() -> void:
 		"EastAcademyGrass",
 		_world_position(Vector3(42, 0.1, -126)),
 		Vector2(22 * WORLD_SPAN_SCALE, 76 * WORLD_SPAN_SCALE),
-		180,
+		540,
 		5903,
 		Color(0.27, 0.56, 0.13)
+	)
+	world_visual_factory.create_wildflower_field(
+		base_region,
+		"WestAcademyScarletField",
+		_world_position(Vector3(-45, 0.14, -137)),
+		Vector2(22 * WORLD_SPAN_SCALE, 76 * WORLD_SPAN_SCALE),
+		920,
+		22039,
+		Color(1.0, 0.06, 0.055)
+	)
+	world_visual_factory.create_wildflower_field(
+		base_region,
+		"EastAcademyScarletField",
+		_world_position(Vector3(45, 0.14, -137)),
+		Vector2(22 * WORLD_SPAN_SCALE, 76 * WORLD_SPAN_SCALE),
+		920,
+		25219,
+		Color(0.96, 0.08, 0.07)
 	)
 	var pool_center := _world_position(Vector3(28, 0.14, -87))
 	world_visual_factory.create_water(
@@ -714,11 +960,11 @@ func _build_school_challenge_districts() -> void:
 			0.72 + float(index % 4) * 0.08
 		)
 	for index in range(3):
-		prop_factory.create_dungeon_piece(
+		prop_factory.create_stone_arch(
 			base_region,
 			"AcademyMilestoneArch_%02d" % index,
 			_world_position(Vector3(0, 0, -104.0 - float(index) * 42.0)),
-			2.35
+			1.52
 		)
 	for index in range(14):
 		var back_side := -1.0 if index % 2 == 0 else 1.0
@@ -732,10 +978,66 @@ func _build_school_challenge_districts() -> void:
 			)),
 			0.9 + float(index % 4) * 0.13
 		)
+	_build_school_perimeter_landmarks()
 	_create_label(base_region, "ACORN GROVE", Vector3(-34, 7, -48), Color(0.82, 1.0, 0.62))
 	_create_label(base_region, "CLOUD MAZE", Vector3(34, 7, -48), Color(0.76, 0.9, 1.0))
 	_create_label(base_region, "MONSTER ARENA", Vector3(-46, 7, -92), Color(1.0, 0.58, 0.42))
 	_create_label(base_region, "UNDER-LAKE CAVE", Vector3(46, 7, -92), Color(0.7, 0.84, 1.0))
+
+
+func _build_school_perimeter_landmarks() -> void:
+	var wall_material := _material(
+		Color(0.25, 0.31, 0.38), "res://assets/textures/castle_stone.png", 0.24
+	)
+	var wall_cap := _material(
+		Color(0.42, 0.5, 0.58), "res://assets/textures/castle_stone.png", 0.22
+	)
+	for side in [-1.0, 1.0]:
+		for segment in range(7):
+			var center_z := -75.0 - float(segment) * 24.0
+			_create_box(
+				base_region,
+				"AcademyPerimeter_%s_%02d" % ["W" if side < 0 else "E", segment],
+				Vector3(side * 64.0, 1.65, center_z),
+				Vector3(2.2, 3.3, 22.0),
+				wall_material,
+				true
+			)
+			for crenel in range(5):
+				_create_box(
+					base_region,
+					"AcademyCrenel_%s_%02d_%02d" % ["W" if side < 0 else "E", segment, crenel],
+					Vector3(side * 64.0, 3.75, center_z - 8.0 + float(crenel) * 4.0),
+					Vector3(2.8, 0.9, 1.65),
+					wall_cap,
+					false
+				)
+	for segment in range(5):
+		var center_x := -48.0 + float(segment) * 24.0
+		_create_box(
+			base_region,
+			"AcademyBackWall_%02d" % segment,
+			Vector3(center_x, 1.65, -245.0),
+			Vector3(22.0, 3.3, 2.2),
+			wall_material,
+			true
+		)
+	_create_checker_court(
+		base_region,
+		"AcademyMidCourt",
+		Vector3(0, 0.105, -104.0),
+		Vector2(25, 17),
+		10,
+		7
+	)
+	_create_checker_court(
+		base_region,
+		"AcademyHighCourt",
+		Vector3(0, 0.105, -150.0),
+		Vector2(25, 17),
+		10,
+		7
+	)
 
 
 func _build_remaining_badge_stations() -> void:
@@ -839,6 +1141,8 @@ func _return_to_attacked_glade() -> void:
 	var players := get_tree().get_nodes_in_group("player")
 	if not players.is_empty():
 		players[0].global_position = _world_position(Vector3(0, 2.5, 9))
+		if players[0].has_method("set_checkpoint"):
+			players[0].set_checkpoint(_world_position(Vector3(0, 2.5, 9)))
 	message_requested.emit("It's not a moment too soon. Tiberius has attacked the village!")
 
 
@@ -1210,7 +1514,8 @@ func _enter_tiberius_region() -> void:
 	var players := get_tree().get_nodes_in_group("player")
 	if not players.is_empty():
 		players[0].global_position = _world_position(TIBERIUS_ENTRY)
-		players[0].spawn_position = _world_position(TIBERIUS_ENTRY)
+		if players[0].has_method("set_checkpoint"):
+			players[0].set_checkpoint(_world_position(TIBERIUS_ENTRY))
 	message_requested.emit("Grab the hidden key before the sentry eyes can catch a glimpse.")
 
 
@@ -1219,18 +1524,18 @@ func _set_tiberius_atmosphere(enabled: bool) -> void:
 		return
 	var environment := world_environment.environment
 	if is_instance_valid(sky_material):
-		sky_material.sky_top_color = Color(0.12, 0.035, 0.18) if enabled else Color(0.055, 0.29, 0.58)
-		sky_material.sky_horizon_color = Color(0.5, 0.25, 0.2) if enabled else Color(0.64, 0.84, 0.94)
-		sky_material.ground_bottom_color = Color(0.055, 0.01, 0.08) if enabled else Color(0.16, 0.24, 0.27)
-		sky_material.ground_horizon_color = Color(0.31, 0.16, 0.18) if enabled else Color(0.62, 0.74, 0.72)
-	environment.ambient_light_color = Color(0.52, 0.36, 0.48) if enabled else Color(0.69, 0.78, 0.88)
-	environment.ambient_light_energy = 0.58 if enabled else 0.72
-	environment.adjustment_saturation = 0.78 if enabled else 0.9
+		sky_material.sky_top_color = Color(0.085, 0.018, 0.15) if enabled else Color(0.012, 0.14, 0.46)
+		sky_material.sky_horizon_color = Color(0.45, 0.12, 0.17) if enabled else Color(0.3, 0.74, 0.97)
+		sky_material.ground_bottom_color = Color(0.025, 0.004, 0.055) if enabled else Color(0.075, 0.13, 0.18)
+		sky_material.ground_horizon_color = Color(0.24, 0.065, 0.12) if enabled else Color(0.5, 0.69, 0.72)
+	environment.ambient_light_color = Color(0.42, 0.22, 0.4) if enabled else Color(0.46, 0.62, 0.8)
+	environment.ambient_light_energy = 0.48 if enabled else 0.55
+	environment.adjustment_saturation = 0.84 if enabled else 1.08
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.31, 0.14, 0.22) if enabled else Color(0.7, 0.82, 0.9)
 	environment.fog_light_energy = 0.46 if enabled else 0.55
-	environment.fog_density = 0.0032 if enabled else 0.00085
-	environment.fog_sky_affect = 0.72 if enabled else 0.28
+	environment.fog_density = 0.0038 if enabled else 0.0008
+	environment.fog_sky_affect = 0.78 if enabled else 0.34
 
 
 func _spawn_tiberius() -> void:
@@ -1337,6 +1642,8 @@ func _on_school_region_entered(body: Node3D) -> void:
 	if current_region_name != "Glade High School":
 		_set_tiberius_atmosphere(false)
 		current_region_name = "Glade High School"
+		if body.has_method("set_checkpoint"):
+			body.set_checkpoint(_world_position(Vector3(0, 2.5, -42)))
 		region_changed.emit(current_region_name)
 		message_requested.emit(
 			"Welcome to Glade High School. Earn 8 badges, then enter the big green door to earn your wings."
@@ -1442,6 +1749,24 @@ func _glade_height(local_x: float, local_z: float) -> float:
 	return -0.08 + meadow_ripple * (1.0 - ridge) + ridge * (3.5 + rolling)
 
 
+func glade_surface_height(authored_position: Vector3) -> float:
+	var base_height := _glade_height(
+		authored_position.x * WORLD_SPAN_SCALE,
+		(authored_position.z + 70.0) * WORLD_SPAN_SCALE
+	)
+	var forest_height := _forest_mound_height(
+		(authored_position.x - 24.0) * WORLD_SPAN_SCALE,
+		(authored_position.z - 8.0) * WORLD_SPAN_SCALE
+	)
+	return maxf(base_height, forest_height)
+
+
+func _glade_grounded_position(authored_position: Vector3, lift := 0.035) -> Vector3:
+	var grounded := authored_position
+	grounded.y += glade_surface_height(authored_position) + lift
+	return _world_position(grounded)
+
+
 func _forest_mound_height(local_x: float, local_z: float) -> float:
 	var normalized_x := local_x / (22.0 * WORLD_SPAN_SCALE)
 	var normalized_z := local_z / (29.0 * WORLD_SPAN_SCALE)
@@ -1509,6 +1834,44 @@ func _create_mound(
 		_mound_height.bind(world_radius, height, seed),
 		true
 	)
+
+
+func _create_checker_court(
+	parent: Node3D,
+	court_name: String,
+	center: Vector3,
+	size: Vector2,
+	columns: int,
+	rows: int
+) -> Node3D:
+	var root := Node3D.new()
+	root.name = court_name
+	root.add_to_group("world_visual")
+	root.add_to_group("checker_court")
+	parent.add_child(root)
+	var pale := _material(
+		Color(0.74, 0.78, 0.82), "res://assets/textures/castle_stone.png", 0.28
+	)
+	var dark := _material(
+		Color(0.16, 0.21, 0.27), "res://assets/textures/castle_stone.png", 0.25
+	)
+	var tile_size := Vector2(size.x / float(columns), size.y / float(rows))
+	for row in range(rows):
+		for column in range(columns):
+			var tile_position := center + Vector3(
+				-size.x * 0.5 + tile_size.x * (float(column) + 0.5),
+				0,
+				-size.y * 0.5 + tile_size.y * (float(row) + 0.5)
+			)
+			_create_box(
+				root,
+				"Tile_%02d_%02d" % [row, column],
+				tile_position,
+				Vector3(tile_size.x * 0.985, 0.055, tile_size.y * 0.985),
+				pale if (row + column) % 2 == 0 else dark,
+				false
+			)
+	return root
 
 
 func _create_school_patch(

@@ -3,6 +3,7 @@ extends CharacterBody3D
 signal interaction_target_changed(prompt: String)
 signal health_changed(current: int, maximum: int)
 signal message_requested(message: String)
+signal combat_state_changed(active: bool)
 
 @export var move_speed := 8.5
 @export var acceleration := 24.0
@@ -15,6 +16,10 @@ signal message_requested(message: String)
 @export var camera_max_distance := 10.5
 @export var camera_zoom_step := 0.85
 @export var flight_velocity := 5.0
+@export var attack_range := 3.4
+@export var hit_invulnerability := 0.72
+@export var respawn_invulnerability := 2.0
+@export var respawn_delay := 0.85
 
 @onready var visuals: Node3D = $Visuals
 @onready var camera_yaw: Node3D = $CameraYaw
@@ -28,6 +33,9 @@ var spawn_position := Vector3.ZERO
 var target_camera_yaw := 0.0
 var target_camera_pitch := deg_to_rad(-20.0)
 var target_camera_distance := 7.0
+var invulnerability_time := 0.0
+var recovering_from_defeat := false
+var combat_active := false
 
 
 func _ready() -> void:
@@ -56,12 +64,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			deg_to_rad(-65.0),
 			deg_to_rad(-6.0)
 		)
-	elif event is InputEventMouseButton and event.pressed:
+		return
+	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_zoom_camera(-camera_zoom_step)
+			get_viewport().set_input_as_handled()
+			return
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_zoom_camera(camera_zoom_step)
-	elif event.is_action_pressed("release_mouse"):
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("release_mouse"):
 		Input.mouse_mode = (
 			Input.MOUSE_MODE_VISIBLE
 			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -75,6 +88,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			current_interactable.interact(self)
 	elif event.is_action_pressed("attack"):
 		_attack()
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -91,8 +105,13 @@ func _process(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
+	invulnerability_time = maxf(0.0, invulnerability_time - delta)
 	_update_interaction_target()
+	_update_combat_state()
 	_update_controller_camera(delta)
+	if recovering_from_defeat:
+		velocity = Vector3.ZERO
+		return
 	var flying := GameState.get_story_flag(&"has_wings") and Input.is_action_pressed("flight")
 	if flying:
 		velocity.y = move_toward(velocity.y, flight_velocity, 18.0 * delta)
@@ -153,41 +172,117 @@ func _update_interaction_target() -> void:
 
 
 func _attack() -> void:
-	if attack_cooldown > 0.0:
+	if attack_cooldown > 0.0 or recovering_from_defeat:
 		return
 	attack_cooldown = 0.45
 	visuals.play_attack()
 	AudioManager.play_sfx("aura_strike", 1.0 + randf_range(-0.04, 0.04))
 	var nearest: Node
-	var nearest_distance := 2.8
+	var nearest_distance := attack_range
 	for candidate in get_tree().get_nodes_in_group("enemy"):
 		if not candidate is Node3D:
 			continue
-		var distance := global_position.distance_to(candidate.global_position)
-		if distance < nearest_distance:
+		var offset: Vector3 = candidate.global_position - global_position
+		var distance := Vector2(offset.x, offset.z).length()
+		if absf(offset.y) < 2.4 and distance < nearest_distance:
 			nearest = candidate
 			nearest_distance = distance
+	_spawn_aura_strike(is_instance_valid(nearest))
 	if is_instance_valid(nearest) and nearest.has_method("take_damage"):
 		nearest.take_damage(34)
 		message_requested.emit("Aura strike: %d damage" % 34)
 
 
 func take_damage(amount: int) -> void:
-	if amount > 0:
-		AudioManager.play_sfx("player_hurt", 1.0 + randf_range(-0.03, 0.03))
+	if amount <= 0 or invulnerability_time > 0.0 or recovering_from_defeat:
+		return
+	invulnerability_time = hit_invulnerability
+	AudioManager.play_sfx("player_hurt", 1.0 + randf_range(-0.03, 0.03))
+	if visuals.has_method("play_hit"):
+		visuals.play_hit()
 	var health := int(GameState.player.get("health", 100)) - maxi(amount, 0)
 	GameState.set_player_health(health)
 	health_changed.emit(
 		int(GameState.player.get("health", 0)), int(GameState.player.get("max_health", 100))
 	)
 	if health <= 0:
-		GameState.set_player_health(int(GameState.player.get("max_health", 100)))
-		global_position = spawn_position
-		velocity = Vector3.ZERO
-		health_changed.emit(
-			int(GameState.player.get("health", 100)), int(GameState.player.get("max_health", 100))
-		)
-		message_requested.emit("You were overwhelmed and returned to Lep.")
+		call_deferred("_recover_from_defeat")
+
+
+func set_checkpoint(position_value: Vector3) -> void:
+	spawn_position = position_value
+
+
+func combat_summary() -> Dictionary:
+	return {
+		"attack_range": attack_range,
+		"hit_invulnerability": hit_invulnerability,
+		"respawn_invulnerability": respawn_invulnerability,
+		"recovering": recovering_from_defeat,
+	}
+
+
+func _recover_from_defeat() -> void:
+	if recovering_from_defeat:
+		return
+	recovering_from_defeat = true
+	velocity = Vector3.ZERO
+	if visuals.has_method("play_defeat"):
+		visuals.play_defeat()
+	message_requested.emit("Cadin was overwhelmed. Returning to the last safe point…")
+	await get_tree().create_timer(respawn_delay).timeout
+	global_position = spawn_position
+	velocity = Vector3.ZERO
+	GameState.set_player_health(int(GameState.player.get("max_health", 100)))
+	health_changed.emit(
+		int(GameState.player.get("health", 100)), int(GameState.player.get("max_health", 100))
+	)
+	invulnerability_time = respawn_invulnerability
+	recovering_from_defeat = false
+	if visuals.has_method("play_recover"):
+		visuals.play_recover()
+	message_requested.emit("Recovered — you are protected briefly. LMB / F / B attacks.")
+
+
+func _update_combat_state() -> void:
+	var active := false
+	for candidate in get_tree().get_nodes_in_group("enemy"):
+		if candidate is Node3D and global_position.distance_to(candidate.global_position) <= 11.0:
+			active = true
+			break
+	if active != combat_active:
+		combat_active = active
+		combat_state_changed.emit(combat_active)
+
+
+func _spawn_aura_strike(hit: bool) -> void:
+	var burst := MeshInstance3D.new()
+	burst.name = "AuraStrikeBurst"
+	burst.add_to_group("combat_effect")
+	var mesh := SphereMesh.new()
+	mesh.radius = 1.0
+	mesh.height = 2.0
+	mesh.radial_segments = 18
+	mesh.rings = 9
+	burst.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_FRONT
+	material.albedo_color = Color(0.28, 0.95, 0.55, 0.34 if hit else 0.2)
+	material.emission_enabled = true
+	material.emission = Color(0.06, 0.7, 0.32)
+	material.emission_energy_multiplier = 2.4
+	burst.material_override = material
+	get_parent().add_child(burst)
+	burst.global_position = global_position + Vector3(0, 1.25, 0)
+	burst.scale = Vector3.ONE * 0.08
+	var tween := burst.create_tween().set_parallel(true)
+	tween.tween_property(
+		burst, "scale", Vector3.ONE * (1.65 if hit else 1.15), 0.26
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(material, "albedo_color", Color(0.28, 0.95, 0.55, 0.0), 0.26)
+	tween.chain().tween_callback(burst.queue_free)
 
 
 func _update_controller_camera(delta: float) -> void:

@@ -103,10 +103,22 @@ front of walls and terrain instead of clipping through them.
 ## Player HUD
 
 `PlayerStatusPanel` draws the gameplay status cluster as resolution-independent
-vector UI: level shield, original Cadin portrait, nameplate, rescues, cumulative
-experience, health, and aura. Level thresholds reproduce the values observed in
-the playthrough (`100`, `250`, `475`, through `3,400` at level 9), and derived
-health/aura growth is persisted with the player state.
+vector UI: a dimensional level crest, a canonical cinematic Cadin portrait inside a
+layered metal medallion, a crystal-wing backplate, nameplate, rescues, cumulative
+experience, health, and aura. Each resource track has an opaque inset, specular
+band, lower occlusion pass, and independent value hierarchy so it remains
+readable over bright sky and dark terrain. Level thresholds reproduce the values
+observed in the playthrough (`100`, `250`, `475`, through `3,400` at level 9),
+and derived health/aura growth is persisted with the player state.
+
+Character rendering is built procedurally by `HumanoidVisual` and `DragonVisual`.
+The humanoid generator uses tapered torsos, capsule limbs, layered swept hair,
+optional long hair and beards, leather harnessing, medallions, energy stones,
+layered two-sided feather meshes with luminous shafts, and surface-specific
+roughness/metallic response. Scene exports
+apply encyclopedia-derived palettes and silhouette flags to the named cast.
+`DragonVisual` gives Gur a plated blue-gray body, emissive amber eyes, horns,
+spikes, claws, articulated tail volumes, and two-sided triangular wing membranes.
 
 The HUD keeps persistent information compact. Objectives are short counters at
 the top center, dialogue is a temporary upper-right panel, and interaction

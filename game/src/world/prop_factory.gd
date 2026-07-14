@@ -22,7 +22,22 @@ func material(
 	var result := StandardMaterial3D.new()
 	result.resource_name = key
 	result.albedo_color = color
-	result.roughness = 0.84
+	result.roughness = 0.78
+	if "metal" in key or "ring" in key or "trim" in key or "buckle" in key:
+		result.metallic = 0.72
+		result.roughness = 0.3
+	elif "glass" in key or "glow" in key:
+		result.metallic = 0.12
+		result.roughness = 0.16
+	elif "stone" in key or "granite" in key or "roof" in key:
+		result.metallic = 0.04
+		result.roughness = 0.68
+	elif "wood" in key or "timber" in key or "bark" in key or "door" in key:
+		result.metallic = 0.0
+		result.roughness = 0.62
+	elif "cloth" in key or "banner" in key:
+		result.metallic = 0.0
+		result.roughness = 0.7
 	if not texture_path.is_empty() and ResourceLoader.exists(texture_path):
 		result.albedo_texture = load(texture_path)
 		result.uv1_triplanar = true
@@ -31,7 +46,7 @@ func material(
 	if emission != Color.BLACK:
 		result.emission_enabled = true
 		result.emission = emission
-		result.emission_energy_multiplier = 1.7
+		result.emission_energy_multiplier = 2.1
 	_materials[cache_key] = result
 	return result
 
@@ -167,15 +182,168 @@ func create_tree(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
 	var root := _root(parent, prop_name, position_value, scale_value, true)
-	var bark := material("bark", Color(0.66, 0.48, 0.32), WOOD_TEXTURE, 0.6)
-	var leaves := material("leaves", Color(0.16, 0.42, 0.1), GRASS_TEXTURE, 0.72)
-	_cylinder(root, Vector3(0, 2.15, 0), 0.42, 0.66, 4.3, bark, 7)
-	_cylinder(root, Vector3(-0.7, 3.65, 0), 0.18, 0.3, 2.4, bark, 6, Vector3(0, 0, -0.62))
-	_cylinder(root, Vector3(0.85, 3.45, 0.25), 0.16, 0.28, 2.2, bark, 6, Vector3(0.38, 0, 0.72))
-	_sphere(root, Vector3(0, 5.15, 0), Vector3(2.3, 1.65, 2.1), leaves)
-	_sphere(root, Vector3(-1.45, 4.75, 0.1), Vector3(1.4, 1.25, 1.5), leaves)
-	_sphere(root, Vector3(1.45, 4.7, 0.2), Vector3(1.55, 1.2, 1.35), leaves)
-	_collision_cylinder(root, Vector3(0, 2.1, 0), 0.72, 4.2)
+	root.add_to_group("detailed_tree")
+	var bark := material("glade_bark", Color(0.23, 0.12, 0.055), WOOD_TEXTURE, 0.52)
+	var bark_light := material("glade_bark_light", Color(0.38, 0.2, 0.075), WOOD_TEXTURE, 0.5)
+	var bark_shadow := material("glade_bark_shadow", Color(0.105, 0.045, 0.018), WOOD_TEXTURE, 0.44)
+	var leaves := material("glade_leaves", Color(0.055, 0.22, 0.045), GRASS_TEXTURE, 0.6)
+	var leaf_light := material("glade_leaf_light", Color(0.11, 0.36, 0.07), GRASS_TEXTURE, 0.58)
+	var leaf_shadow := material("glade_leaf_shadow", Color(0.018, 0.105, 0.03), GRASS_TEXTURE, 0.62)
+	_cylinder(root, Vector3(0, 2.35, 0), 0.5, 0.86, 4.7, bark, 8, Vector3(0.035, 0, -0.04))
+	for groove in [
+		[Vector3(0.48, 2.32, 0.17), 0.02],
+		[Vector3(-0.35, 2.18, 0.39), -0.055],
+		[Vector3(0.08, 2.5, -0.53), 0.04],
+	]:
+		_cylinder(root, groove[0], 0.02, 0.055, 3.7, bark_shadow, 5, Vector3(0, 0, float(groove[1])))
+	_sphere(root, Vector3(0.18, 2.72, 0.47), Vector3(0.2, 0.27, 0.075), bark_shadow, Vector3(-0.12, 0.22, 0))
+	_sphere(root, Vector3(0.18, 2.72, 0.505), Vector3(0.09, 0.13, 0.035), bark_light)
+	_cylinder(root, Vector3(-0.62, 4.35, 0), 0.2, 0.4, 3.2, bark_light, 7, Vector3(0, 0, -0.56))
+	_cylinder(root, Vector3(0.8, 4.15, 0.2), 0.18, 0.36, 3.0, bark, 7, Vector3(0.34, 0, 0.62))
+	_cylinder(root, Vector3(0.1, 4.75, -0.62), 0.15, 0.29, 2.45, bark_light, 6, Vector3(-0.58, 0.12, 0.08))
+	for root_definition in [
+		[Vector3(0.85, 0.28, 0), Vector3(1.55, 0.24, 0.42), Vector3(0, 0, PI * 0.5)],
+		[Vector3(-0.72, 0.24, 0.52), Vector3(1.38, 0.2, 0.34), Vector3(PI * 0.5, 0, PI * 0.38)],
+		[Vector3(-0.18, 0.22, -0.82), Vector3(1.42, 0.2, 0.32), Vector3(PI * 0.5, 0, 0.1)],
+	]:
+		var root_position: Vector3 = root_definition[0]
+		var root_size: Vector3 = root_definition[1]
+		var root_rotation: Vector3 = root_definition[2]
+		_cylinder(
+			root,
+			root_position,
+			0.08,
+			0.28,
+			root_size.x,
+			bark,
+			6,
+			root_rotation
+		)
+	_sphere(root, Vector3(0, 6.2, 0), Vector3(2.85, 0.82, 2.5), leaves)
+	_sphere(root, Vector3(-2.1, 5.95, 0.12), Vector3(1.8, 0.68, 1.65), leaves)
+	_sphere(root, Vector3(2.05, 5.85, -0.12), Vector3(1.85, 0.72, 1.62), leaves)
+	_sphere(root, Vector3(-0.65, 6.68, -0.35), Vector3(1.55, 0.56, 1.45), leaf_light)
+	_sphere(root, Vector3(1.15, 6.5, 0.32), Vector3(1.7, 0.58, 1.38), leaf_light)
+	_sphere(root, Vector3(-2.7, 6.18, -0.5), Vector3(0.95, 0.38, 0.92), leaf_shadow)
+	_sphere(root, Vector3(2.62, 6.05, 0.46), Vector3(1.0, 0.4, 0.88), leaf_shadow)
+	_sphere(root, Vector3(-1.58, 6.82, 0.7), Vector3(0.82, 0.34, 0.8), leaf_light)
+	_sphere(root, Vector3(1.9, 6.67, -0.72), Vector3(0.9, 0.36, 0.78), leaf_light)
+	_collision_cylinder(root, Vector3(0, 2.35, 0), 0.9, 4.7)
+	return root
+
+
+func create_ancient_tree(
+	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	root.add_to_group("world_visual")
+	root.add_to_group("ancient_tree")
+	root.add_to_group("detailed_tree")
+	var bark := material("ancient_bark", Color(0.24, 0.09, 0.028), WOOD_TEXTURE, 0.46)
+	var bark_ridge := material("ancient_bark_ridge", Color(0.43, 0.17, 0.045), WOOD_TEXTURE, 0.43)
+	var bark_cleft := material("ancient_bark_cleft", Color(0.075, 0.02, 0.008), WOOD_TEXTURE, 0.38)
+	var leaves := material("ancient_leaves", Color(0.045, 0.22, 0.04), GRASS_TEXTURE, 0.54)
+	var leaf_light := material("ancient_leaf_light", Color(0.12, 0.39, 0.065), GRASS_TEXTURE, 0.52)
+	var leaf_deep := material("ancient_leaf_deep", Color(0.012, 0.085, 0.025), GRASS_TEXTURE, 0.6)
+	_cylinder(root, Vector3(0, 3.45, 0), 0.86, 1.42, 6.9, bark, 9, Vector3(0.04, 0, -0.08))
+	for groove in [
+		[Vector3(0.8, 3.35, 0.28), 0.03],
+		[Vector3(-0.62, 3.15, 0.62), -0.045],
+		[Vector3(0.22, 3.55, -0.94), 0.07],
+		[Vector3(-0.94, 3.45, -0.12), -0.02],
+	]:
+		_cylinder(root, groove[0], 0.025, 0.075, 5.65, bark_cleft, 5, Vector3(0, 0, float(groove[1])))
+	_sphere(root, Vector3(-0.3, 4.25, 1.02), Vector3(0.31, 0.4, 0.105), bark_cleft, Vector3(0.08, -0.18, 0))
+	_sphere(root, Vector3(-0.3, 4.25, 1.07), Vector3(0.14, 0.19, 0.045), bark_ridge)
+	_cylinder(root, Vector3(-1.15, 6.05, 0.08), 0.34, 0.7, 4.7, bark_ridge, 8, Vector3(0, 0, -0.68))
+	_cylinder(root, Vector3(1.35, 5.85, -0.1), 0.32, 0.66, 4.5, bark, 8, Vector3(-0.08, 0, 0.7))
+	_cylinder(root, Vector3(0.15, 6.65, -1.15), 0.26, 0.52, 3.8, bark_ridge, 7, Vector3(-0.7, 0.2, 0.05))
+	_cylinder(root, Vector3(-0.05, 6.45, 1.1), 0.25, 0.5, 3.65, bark, 7, Vector3(0.7, -0.15, -0.04))
+	for angle in [0.0, 1.25, 2.5, 3.75, 5.0]:
+		var direction := Vector3(cos(angle), 0, sin(angle))
+		var root_rotation := Vector3(direction.z * PI * 0.5, angle, -direction.x * PI * 0.5)
+		_cylinder(root, direction * 1.05 + Vector3(0, 0.32, 0), 0.1, 0.38, 2.6, bark, 7, root_rotation)
+	_sphere(root, Vector3(0, 8.55, 0), Vector3(5.1, 1.05, 4.5), leaves)
+	_sphere(root, Vector3(-3.65, 8.2, 0.25), Vector3(3.15, 0.92, 2.8), leaves)
+	_sphere(root, Vector3(3.55, 8.15, -0.3), Vector3(3.0, 0.88, 2.75), leaves)
+	_sphere(root, Vector3(-1.15, 9.18, -0.75), Vector3(2.55, 0.72, 2.35), leaf_light)
+	_sphere(root, Vector3(2.0, 8.95, 0.65), Vector3(2.7, 0.76, 2.2), leaf_light)
+	_sphere(root, Vector3(-3.25, 8.65, -0.4), Vector3(1.55, 0.5, 1.45), leaf_light)
+	_sphere(root, Vector3(3.35, 8.58, 0.25), Vector3(1.5, 0.48, 1.4), leaf_light)
+	_sphere(root, Vector3(-4.25, 7.92, -0.55), Vector3(1.65, 0.5, 1.52), leaf_deep)
+	_sphere(root, Vector3(4.18, 7.9, 0.52), Vector3(1.6, 0.48, 1.48), leaf_deep)
+	_sphere(root, Vector3(-2.15, 9.25, 1.25), Vector3(1.4, 0.43, 1.35), leaf_light)
+	_sphere(root, Vector3(2.65, 9.1, -1.15), Vector3(1.45, 0.45, 1.3), leaf_light)
+	_collision_cylinder(root, Vector3(0, 3.45, 0), 1.46, 6.9)
+	return root
+
+
+func create_hedge(
+	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var dark := material("hedge_dark", Color(0.035, 0.18, 0.045), GRASS_TEXTURE, 0.62)
+	var light := material("hedge_light", Color(0.09, 0.34, 0.07), GRASS_TEXTURE, 0.58)
+	_box(root, Vector3(0, 0.75, 0), Vector3(5.2, 1.5, 1.45), dark)
+	for index in range(5):
+		_sphere(
+			root,
+			Vector3(-2.05 + float(index) * 1.02, 1.48 + sin(float(index) * 1.7) * 0.08, 0),
+			Vector3(0.72, 0.58, 0.82),
+			light if index % 2 == 0 else dark
+		)
+	_collision_box(root, Vector3(0, 0.86, 0), Vector3(5.2, 1.72, 1.45))
+	return root
+
+
+func create_stone_arch(
+	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	root.add_to_group("world_visual")
+	root.add_to_group("stone_arch")
+	var stone := material("glade_arch_stone", Color(0.28, 0.34, 0.42), STONE_TEXTURE, 0.3)
+	var inset := material("glade_arch_inset", Color(0.12, 0.18, 0.24), STONE_TEXTURE, 0.26)
+	for x in [-4.55, 4.55]:
+		_box(root, Vector3(x, 2.4, 0), Vector3(1.55, 4.8, 2.0), stone)
+		_box(root, Vector3(x, 4.85, 0), Vector3(1.9, 0.38, 2.25), inset)
+		_collision_box(root, Vector3(x, 2.4, 0), Vector3(1.55, 4.8, 2.0))
+	for index in range(9):
+		var angle := PI * float(index) / 8.0
+		var block_position := Vector3(cos(angle) * 4.55, 4.7 + sin(angle) * 4.55, 0)
+		var block_rotation := Vector3(0, 0, angle - PI * 0.5)
+		_box(root, block_position, Vector3(1.7, 1.2, 2.0), stone, block_rotation)
+		_collision_box(root, block_position, Vector3(1.7, 1.2, 2.0), block_rotation)
+	return root
+
+
+func create_portcullis(
+	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var metal := material("portcullis_metal", Color(0.055, 0.085, 0.11))
+	var edge := material("portcullis_edge", Color(0.16, 0.28, 0.34), "", 0.3, Color(0.01, 0.04, 0.06))
+	for index in range(7):
+		var x := -3.45 + float(index) * 1.15
+		_cylinder(root, Vector3(x, 2.2, 0), 0.11, 0.15, 4.4, metal, 6)
+		_cylinder(root, Vector3(x, 4.65, 0), 0.0, 0.22, 0.55, edge, 5)
+	for y in [1.05, 2.45, 3.85]:
+		_box(root, Vector3(0, y, 0), Vector3(7.5, 0.2, 0.25), edge)
+	_collision_box(root, Vector3(0, 2.2, 0), Vector3(7.7, 4.5, 0.45))
+	return root
+
+
+func create_fallen_log(
+	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+) -> Node3D:
+	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var bark := material("fallen_bark", Color(0.22, 0.095, 0.035), WOOD_TEXTURE, 0.48)
+	var cut := material("fallen_cut", Color(0.54, 0.3, 0.1), WOOD_TEXTURE, 0.42)
+	_cylinder(root, Vector3(0, 0.7, 0), 0.62, 0.72, 6.2, bark, 9, Vector3(0, 0, PI * 0.5))
+	_cylinder(root, Vector3(-3.12, 0.7, 0), 0.0, 0.58, 0.12, cut, 12, Vector3(0, 0, PI * 0.5))
+	for side in [-1.0, 1.0]:
+		_cylinder(root, Vector3(side * 1.5, 1.15, 0), 0.08, 0.2, 1.45, bark, 6, Vector3(0, 0, side * 0.72))
+	_collision_box(root, Vector3(0, 0.7, 0), Vector3(6.2, 1.35, 1.4))
 	return root
 
 
@@ -183,9 +351,19 @@ func create_rock(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
 	var root := _root(parent, prop_name, position_value, scale_value, true)
-	var stone := material("granite", Color(0.72, 0.76, 0.82), STONE_TEXTURE, 0.55)
+	root.add_to_group("detailed_rock")
+	var stone := material("granite", Color(0.28, 0.35, 0.42), STONE_TEXTURE, 0.46)
+	var stone_light := material("granite_highlight", Color(0.43, 0.5, 0.56), STONE_TEXTURE, 0.42)
+	var stone_dark := material("granite_cleft", Color(0.095, 0.13, 0.17), STONE_TEXTURE, 0.38)
+	var lichen := material("granite_lichen", Color(0.35, 0.5, 0.16), GRASS_TEXTURE, 0.65)
 	_sphere(root, Vector3(0, 0.65, 0), Vector3(1.25, 0.75, 1.0), stone, Vector3(0.1, 0.35, -0.12))
-	_sphere(root, Vector3(0.62, 0.42, -0.35), Vector3(0.62, 0.48, 0.72), stone)
+	_sphere(root, Vector3(0.62, 0.42, -0.35), Vector3(0.62, 0.48, 0.72), stone_dark, Vector3(-0.12, 0.22, 0.08))
+	_sphere(root, Vector3(-0.48, 0.75, 0.25), Vector3(0.65, 0.44, 0.57), stone_light, Vector3(0.18, -0.3, -0.08))
+	_sphere(root, Vector3(0.08, 1.03, -0.12), Vector3(0.58, 0.22, 0.52), stone_light, Vector3(-0.08, 0.2, 0.04))
+	_box(root, Vector3(-0.16, 0.78, 0.94), Vector3(0.055, 0.54, 0.035), stone_dark, Vector3(0, 0, -0.42))
+	_box(root, Vector3(0.18, 0.72, 0.97), Vector3(0.04, 0.35, 0.03), stone_dark, Vector3(0, 0, 0.5))
+	_sphere(root, Vector3(-0.35, 1.0, 0.28), Vector3(0.3, 0.035, 0.24), lichen, Vector3(0.08, 0, -0.08))
+	_sphere(root, Vector3(0.36, 0.83, 0.48), Vector3(0.2, 0.025, 0.16), lichen, Vector3(-0.15, 0.18, 0.05))
 	_collision_box(root, Vector3(0, 0.55, 0), Vector3(2.25, 1.1, 1.8))
 	return root
 
@@ -335,13 +513,41 @@ func create_cloud(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
 	var root := _root(parent, prop_name, position_value, scale_value, true)
-	var cloud := material("cloud", Color(0.82, 0.9, 1.0), "", 0.3, Color(0.08, 0.14, 0.22))
-	_sphere(root, Vector3(0, 0.25, 0), Vector3(1.55, 0.55, 1.15), cloud)
-	_sphere(root, Vector3(-1.15, 0.18, 0.1), Vector3(0.95, 0.42, 0.82), cloud)
-	_sphere(root, Vector3(1.12, 0.2, -0.08), Vector3(0.9, 0.44, 0.8), cloud)
-	_sphere(root, Vector3(0.1, 0.55, 0.05), Vector3(0.88, 0.55, 0.78), cloud)
-	_collision_box(root, Vector3(0, 0.18, 0), Vector3(3.8, 0.55, 2.4))
+	root.add_to_group("cloud_terrain")
+	root.add_to_group("terrain_surface")
+	root.set_meta("walkable", true)
+	var underside := material(
+		"cloud_underside", Color(0.44, 0.65, 0.86), "", 0.3, Color(0.025, 0.055, 0.09)
+	)
+	var body := material(
+		"cloud_body", Color(0.72, 0.84, 0.96), "", 0.3, Color(0.035, 0.07, 0.11)
+	)
+	var crown := material(
+		"cloud_crown", Color(0.93, 0.97, 1.0), "", 0.3, Color(0.055, 0.085, 0.12)
+	)
+	underside.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	body.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	crown.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_cloud_puff(root, Vector3(0, 0.03, 0), Vector3(1.65, 0.34, 1.18), underside)
+	_cloud_puff(root, Vector3(-1.12, 0.27, 0.08), Vector3(0.92, 0.46, 0.8), body)
+	_cloud_puff(root, Vector3(1.08, 0.3, -0.1), Vector3(0.9, 0.48, 0.78), body)
+	_cloud_puff(root, Vector3(0, 0.32, 0), Vector3(1.48, 0.48, 1.06), body)
+	_cloud_puff(root, Vector3(-0.52, 0.65, 0.05), Vector3(0.72, 0.55, 0.68), crown)
+	_cloud_puff(root, Vector3(0.4, 0.72, -0.04), Vector3(0.82, 0.62, 0.72), crown)
+	_cloud_puff(root, Vector3(0.02, 0.77, 0.34), Vector3(0.68, 0.54, 0.62), crown)
+	_collision_box(root, Vector3(0, 0.68, 0), Vector3(3.8, 0.42, 2.4))
 	return root
+
+
+func _cloud_puff(
+	parent: Node3D,
+	position_value: Vector3,
+	scale_value: Vector3,
+	material_value: Material
+) -> MeshInstance3D:
+	var puff := _sphere(parent, position_value, scale_value, material_value)
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return puff
 
 
 func create_throne(
@@ -543,8 +749,8 @@ func _sphere(
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.5
 	mesh.height = 1.0
-	mesh.radial_segments = 10
-	mesh.rings = 5
+	mesh.radial_segments = 16
+	mesh.rings = 8
 	instance.mesh = mesh
 	instance.position = position_value
 	instance.scale = scale_value * 2.0
@@ -574,12 +780,18 @@ func _torus(
 	return instance
 
 
-func _collision_box(parent: Node3D, position_value: Vector3, size: Vector3) -> void:
+func _collision_box(
+	parent: Node3D,
+	position_value: Vector3,
+	size: Vector3,
+	rotation_value := Vector3.ZERO
+) -> void:
 	var collision := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
 	collision.shape = shape
 	collision.position = position_value
+	collision.rotation = rotation_value
 	parent.add_child(collision)
 
 

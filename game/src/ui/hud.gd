@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const STATUS_PANEL_SCRIPT := preload("res://src/ui/player_status_panel.gd")
 const MINIMAP_SCRIPT := preload("res://src/ui/minimap.gd")
+const PAUSE_MENU_SCRIPT := preload("res://src/ui/pause_menu.gd")
 
 var status_panel: Control
 var objective_label: Label
@@ -11,7 +12,10 @@ var dialogue_panel: PanelContainer
 var dialogue_label: Label
 var toast_panel: PanelContainer
 var toast_label: Label
+var combat_help_panel: PanelContainer
+var combat_help_label: Label
 var minimap: Control
+var pause_menu: Control
 var bound_player: Node3D
 var bound_world: Node3D
 var message_serial := 0
@@ -24,8 +28,10 @@ func _ready() -> void:
 	_build_dialogue_panel()
 	_build_interaction_prompt()
 	_build_toast()
+	_build_combat_help()
 	_build_minimap()
 	_build_help_hint()
+	_build_pause_menu()
 	GameState.progression_changed.connect(_refresh_status)
 	GameState.quest_changed.connect(_update_quest)
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
@@ -119,6 +125,27 @@ func _build_toast() -> void:
 	toast_panel.visible = false
 
 
+func _build_combat_help() -> void:
+	combat_help_panel = PanelContainer.new()
+	combat_help_panel.name = "CombatHelp"
+	combat_help_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	combat_help_panel.offset_left = 18
+	combat_help_panel.offset_top = -54
+	combat_help_panel.offset_right = 382
+	combat_help_panel.offset_bottom = -18
+	combat_help_panel.add_theme_stylebox_override(
+		"panel", _panel_style(Color(0.018, 0.04, 0.065, 0.82), Color(0.15, 0.5, 0.72, 0.82), 1)
+	)
+	add_child(combat_help_panel)
+	combat_help_label = Label.new()
+	combat_help_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	combat_help_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	combat_help_label.text = "ATTACK  LMB / F / B     •     JUMP  SPACE / A"
+	combat_help_label.add_theme_font_size_override("font_size", 13)
+	combat_help_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.97, 0.9))
+	combat_help_panel.add_child(combat_help_label)
+
+
 func _build_minimap() -> void:
 	minimap = MINIMAP_SCRIPT.new()
 	minimap.name = "Minimap"
@@ -138,12 +165,19 @@ func _build_help_hint() -> void:
 	hint.offset_top = -34
 	hint.offset_right = -18
 	hint.offset_bottom = -12
-	hint.text = "☰  Stats and help"
+	hint.text = "M / Esc  Menu"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(0.84, 0.86, 0.9, 0.82))
 	_outline_label(hint, 3)
 	add_child(hint)
+
+
+func _build_pause_menu() -> void:
+	pause_menu = PAUSE_MENU_SCRIPT.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+	_bind_pause_menu()
 
 
 func set_world_state(attacked: bool) -> void:
@@ -165,18 +199,31 @@ func bind_player(player: Node) -> void:
 	player.health_changed.connect(set_health)
 	player.interaction_target_changed.connect(set_interaction_prompt)
 	player.message_requested.connect(show_message)
+	player.combat_state_changed.connect(set_combat_state)
 	_bind_minimap()
+	_bind_pause_menu()
 	_refresh_status()
 
 
 func bind_world(world: Node3D) -> void:
 	bound_world = world
 	_bind_minimap()
+	_bind_pause_menu()
 
 
 func _bind_minimap() -> void:
 	if is_instance_valid(minimap) and is_instance_valid(bound_player) and is_instance_valid(bound_world):
 		minimap.bind(bound_player, bound_world)
+
+
+func _bind_pause_menu() -> void:
+	if is_instance_valid(pause_menu):
+		pause_menu.bind_context(bound_player, bound_world, objective_label)
+
+
+func toggle_pause_menu() -> void:
+	if is_instance_valid(pause_menu):
+		pause_menu.toggle_menu()
 
 
 func set_health(_current: int, _maximum: int) -> void:
@@ -186,6 +233,27 @@ func set_health(_current: int, _maximum: int) -> void:
 func set_interaction_prompt(prompt: String) -> void:
 	interaction_label.text = prompt
 	interaction_panel.visible = not prompt.is_empty()
+
+
+func set_combat_state(active: bool) -> void:
+	if not is_instance_valid(combat_help_panel):
+		return
+	combat_help_label.text = (
+		"COMBAT  •  ATTACK NOW:  LMB / F / B"
+		if active
+		else "ATTACK  LMB / F / B     •     JUMP  SPACE / A"
+	)
+	combat_help_label.add_theme_color_override(
+		"font_color", Color(1.0, 0.82, 0.38) if active else Color(0.78, 0.9, 0.97, 0.9)
+	)
+	combat_help_panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(
+			Color(0.1, 0.025, 0.025, 0.9) if active else Color(0.018, 0.04, 0.065, 0.82),
+			Color(0.95, 0.28, 0.18, 0.94) if active else Color(0.15, 0.5, 0.72, 0.82),
+			2 if active else 1
+		)
+	)
 
 
 func _refresh_status() -> void:
@@ -302,6 +370,7 @@ func show_status(message: String) -> void:
 func hud_summary() -> Dictionary:
 	var snapshot: Dictionary = status_panel.status_snapshot() if is_instance_valid(status_panel) else {}
 	var map_snapshot: Dictionary = minimap.minimap_snapshot() if is_instance_valid(minimap) else {}
+	var menu_snapshot: Dictionary = pause_menu.menu_snapshot() if is_instance_valid(pause_menu) else {}
 	return {
 		"status_panel": is_instance_valid(status_panel),
 		"debug_overlay_removed": (
@@ -317,9 +386,16 @@ func hud_summary() -> Dictionary:
 		"aura": int(snapshot.get("aura", 0)),
 		"max_aura": int(snapshot.get("max_aura", 0)),
 		"status_layered": bool(snapshot.get("layered", false)),
+		"status_visual_style": str(snapshot.get("visual_style", "")),
 		"minimap": bool(map_snapshot.get("ready", false)),
 		"minimap_region": str(map_snapshot.get("region", "")),
 		"minimap_target": str(map_snapshot.get("target", "")),
+		"pause_menu": bool(menu_snapshot.get("ready", false)),
+		"combat_help": is_instance_valid(combat_help_panel),
+		"combat_help_text": combat_help_label.text if is_instance_valid(combat_help_label) else "",
+		"menu_button_count": int(menu_snapshot.get("button_count", 0)),
+		"menu_keyboard_navigation": bool(menu_snapshot.get("keyboard_navigation", false)),
+		"menu_controller_navigation": bool(menu_snapshot.get("controller_navigation", false)),
 	}
 
 

@@ -60,9 +60,12 @@ Run the Godot smoke test with a Godot 4.7 executable:
 godot --headless --path game -- --smoke-test
 ```
 
-Prototype controls are `WASD` or the arrow keys to move, `E` to interact, `F` or
-left-click for an aura strike, `Space` to jump, `T` to preview the attacked
+Prototype controls are `WASD` or the arrow keys to move, `E` to interact, `F`,
+`J`, left-click, or controller B for an aura strike, `Space` to jump, `T` to preview the attacked
 Glade state, `R` to show or hide the recovered source layout, and `F5` to save.
+Press `M`, `Esc`, or controller Start for the field menu. Navigate it with
+`W`/`S`, arrow keys, or the D-pad; select with `E`, Enter, Space, or controller
+A; and go back with `Esc` or controller B.
 Move the mouse or controller right stick to orbit the camera, use the mouse
 wheel or D-pad up/down to zoom, and press `Q` or the right stick to recenter.
 The spring-arm camera automatically moves forward when scenery blocks the view.
@@ -73,8 +76,9 @@ the connected school campus without playing through the Glade opening first.
 Use `-- --attacked-preview` to inspect the attacked-Glade story state, wings,
 Tal, and Gur. Use `-- --tiberius-preview` to begin in the final region. Automated
 visual checks can use `--capture-glade`, `--capture-school`,
-`--capture-tiberius`, and `--capture-palace`; the PNGs are written under
-`/tmp/`.
+`--capture-tiberius`, `--capture-palace`, `--capture-menu`, and
+`--capture-cloudwalk`; `--capture-forest` provides the original-footage forest
+comparison angle. The PNGs are written under `/tmp/`.
 
 Named cast members now use original modular low-poly character models with
 separate faces, hair, clothing, limbs, armguards, wings, and animation hooks.
@@ -102,12 +106,23 @@ dunes, and animated void currents. The recovered-layout visualization remains
 available with `R`, but starts hidden so the authored art direction is the
 default view.
 
-The gameplay HUD follows the hierarchy visible in the preserved playthrough:
-an upper-left level shield and Cadin portrait, cumulative green experience bar,
-red health bar, blue aura bar, and rescues counter. Permanent development text
-has been removed. Compact quest counters remain near the top center, dialogue
-uses the upper-right message panel, and interaction prompts appear only when
-Cadin is close enough to use something.
+The gameplay HUD keeps the hierarchy visible in the preserved playthrough while
+rebuilding it as a more dimensional crystal-wing interface: an upper-left level
+crest, encyclopedia-aligned cinematic Cadin medallion, cumulative green experience bar,
+red health bar, blue aura bar, and protected-rescues counter. Layered glass,
+metal, specular highlights, and opaque resource tracks remain readable over both
+bright and dark regions. Permanent development text has been removed. Compact
+quest counters remain near the top center, dialogue uses the upper-right message
+panel, and interaction prompts appear only when Cadin is close enough to use
+something.
+
+Named characters now take their appearance and palettes from the Cloud Shifters
+encyclopedia character sheets. Cadin's cream-and-navy layers, leather harness,
+green-stone medallion, and dark swept hair carry into the player model; Lep,
+Talvarian, Gregor, Kade, Cypher, and Tiberius use their canonical colors, hair,
+wing states, and silhouettes. Gur is a blue-gray plated rock dragon with amber
+eyes, horns, dorsal spikes, claws, and mesh wing membranes rather than a generic
+orange block creature.
 
 A circular north-up minimap occupies the lower-right corner. It draws visible
 land silhouettes and shorelines along with nearby roads and water, rotates

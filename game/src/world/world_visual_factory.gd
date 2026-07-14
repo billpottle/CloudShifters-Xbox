@@ -108,6 +108,7 @@ func create_grass_field(
 	var field := MultiMeshInstance3D.new()
 	field.name = field_name
 	field.add_to_group("world_visual")
+	field.add_to_group("detailed_ground_cover")
 	field.position = center
 	var material := StandardMaterial3D.new()
 	material.albedo_color = Color.WHITE
@@ -149,6 +150,226 @@ func create_grass_field(
 	field.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	parent.add_child(field)
 	return field
+
+
+func create_wildflower_field(
+	parent: Node3D,
+	field_name: String,
+	center: Vector3,
+	extents: Vector2,
+	count: int,
+	seed: int,
+	petal_color := Color(0.94, 0.98, 0.9)
+) -> MultiMeshInstance3D:
+	var field := MultiMeshInstance3D.new()
+	field.name = field_name
+	field.add_to_group("world_visual")
+	field.add_to_group("wildflower_field")
+	field.add_to_group("detailed_ground_cover")
+	field.position = center
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color.WHITE
+	material.roughness = 0.88
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.vertex_color_use_as_albedo = true
+	var mesh := _wildflower_mesh(material, petal_color)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = mesh
+	multimesh.instance_count = count
+	var random := RandomNumberGenerator.new()
+	random.seed = seed
+	for index in range(count):
+		var position_local := Vector3(
+			random.randf_range(-extents.x, extents.x),
+			random.randf_range(-0.025, 0.045),
+			random.randf_range(-extents.y, extents.y)
+		)
+		var scale_value := random.randf_range(0.45, 0.92)
+		var basis := Basis(Vector3.UP, random.randf_range(0.0, TAU))
+		basis = basis.scaled(Vector3(scale_value, scale_value, scale_value))
+		multimesh.set_instance_transform(index, Transform3D(basis, position_local))
+		var tint := random.randf_range(0.88, 1.08)
+		multimesh.set_instance_color(index, Color(tint, tint, tint, 1.0))
+	field.multimesh = multimesh
+	field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	field.visibility_range_end = 165.0
+	field.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	parent.add_child(field)
+	return field
+
+
+func create_rainbow_arc(
+	parent: Node3D,
+	arc_name: String,
+	center: Vector3,
+	radius: float,
+	rotation_y := 0.0
+) -> Node3D:
+	var root := Node3D.new()
+	root.name = arc_name
+	root.add_to_group("world_visual")
+	root.add_to_group("rainbow_landmark")
+	root.position = center
+	root.rotation.y = rotation_y
+	parent.add_child(root)
+	var colors := [
+		Color(0.95, 0.13, 0.18, 0.58),
+		Color(1.0, 0.55, 0.08, 0.56),
+		Color(1.0, 0.9, 0.18, 0.54),
+		Color(0.18, 0.9, 0.36, 0.52),
+		Color(0.1, 0.64, 1.0, 0.52),
+		Color(0.5, 0.28, 0.95, 0.48),
+	]
+	for index in range(colors.size()):
+		var color: Color = colors[index]
+		var band := MeshInstance3D.new()
+		band.name = "Band_%02d" % index
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = radius + float(index) * 0.72
+		mesh.outer_radius = mesh.inner_radius + 0.62
+		mesh.rings = 72
+		mesh.ring_segments = 8
+		band.mesh = mesh
+		band.rotation.x = PI * 0.5
+		band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var band_material := StandardMaterial3D.new()
+		band_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		band_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		band_material.albedo_color = color
+		band_material.emission_enabled = true
+		band_material.emission = Color(color.r, color.g, color.b)
+		band_material.emission_energy_multiplier = 1.35
+		band.material_override = band_material
+		root.add_child(band)
+	return root
+
+
+func create_sky_beacon(
+	parent: Node3D,
+	beacon_name: String,
+	position_value: Vector3,
+	height := 115.0
+) -> Node3D:
+	var root := Node3D.new()
+	root.name = beacon_name
+	root.add_to_group("world_visual")
+	root.add_to_group("sky_beacon")
+	root.position = position_value
+	parent.add_child(root)
+	for definition in [
+		[1.8, Color(0.06, 0.48, 1.0, 0.12)],
+		[0.72, Color(0.2, 0.88, 1.0, 0.3)],
+		[0.22, Color(0.92, 1.0, 1.0, 0.78)],
+	]:
+		var beam_color: Color = definition[1]
+		var beam := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = float(definition[0])
+		mesh.bottom_radius = float(definition[0]) * 0.72
+		mesh.height = height
+		mesh.radial_segments = 12
+		beam.mesh = mesh
+		beam.position.y = height * 0.5
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var beam_material := StandardMaterial3D.new()
+		beam_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		beam_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		beam_material.albedo_color = beam_color
+		beam_material.emission_enabled = true
+		beam_material.emission = Color(beam_color.r, beam_color.g, beam_color.b)
+		beam_material.emission_energy_multiplier = 2.2
+		beam.material_override = beam_material
+		root.add_child(beam)
+	return root
+
+
+func create_cloud_sea(
+	parent: Node3D,
+	sea_name: String,
+	position_value: Vector3,
+	size: Vector2
+) -> MeshInstance3D:
+	var sea := MeshInstance3D.new()
+	sea.name = sea_name
+	sea.add_to_group("world_visual")
+	sea.add_to_group("cloud_sea")
+	sea.position = position_value
+	var mesh := PlaneMesh.new()
+	mesh.size = size
+	mesh.subdivide_width = 48
+	mesh.subdivide_depth = 48
+	sea.mesh = mesh
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_prepass_alpha, cull_disabled, unshaded;
+
+varying float cloud_wave;
+
+void vertex() {
+	float broad = sin(VERTEX.x * 0.022 + TIME * 0.08) + cos(VERTEX.z * 0.018 - TIME * 0.06);
+	float detail = sin((VERTEX.x + VERTEX.z) * 0.055 + TIME * 0.13);
+	cloud_wave = broad * 0.5 + detail * 0.22;
+	VERTEX.y += cloud_wave * 0.9;
+}
+
+void fragment() {
+	float veil = smoothstep(-0.8, 1.1, cloud_wave);
+	vec3 shadow_tint = vec3(0.38, 0.58, 0.82);
+	vec3 crown_tint = vec3(0.88, 0.96, 1.0);
+	vec3 color = mix(shadow_tint, crown_tint, veil);
+	ALBEDO = color;
+	EMISSION = color * (0.12 + veil * 0.08);
+	ALPHA = 0.92;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	sea.material_override = material
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(sea)
+	return sea
+
+
+func create_waterfall(
+	parent: Node3D,
+	waterfall_name: String,
+	position_value: Vector3,
+	size: Vector2
+) -> MeshInstance3D:
+	var fall := MeshInstance3D.new()
+	fall.name = waterfall_name
+	fall.add_to_group("world_visual")
+	fall.position = position_value
+	var mesh := QuadMesh.new()
+	mesh.size = size
+	fall.mesh = mesh
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode blend_mix, depth_prepass_alpha, cull_disabled, unshaded;
+
+void fragment() {
+	float stream = sin(UV.x * 34.0 + sin(UV.y * 7.0) * 2.0) * 0.5 + 0.5;
+	float rush = sin(UV.y * 58.0 - TIME * 7.0 + UV.x * 8.0) * 0.5 + 0.5;
+	float edge = smoothstep(0.0, 0.1, UV.x) * smoothstep(0.0, 0.1, 1.0 - UV.x);
+	vec3 deep = vec3(0.05, 0.38, 0.68);
+	vec3 foam = vec3(0.72, 0.96, 1.0);
+	vec3 color = mix(deep, foam, clamp(stream * 0.35 + rush * 0.65, 0.0, 1.0));
+	ALBEDO = color;
+	EMISSION = color * 0.22;
+	ALPHA = edge * (0.74 + rush * 0.22);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	fall.material_override = material
+	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(fall)
+	return fall
 
 
 func create_ambient_motes(
@@ -201,16 +422,108 @@ func _grass_clump_mesh(material: Material) -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_material(material)
-	for angle in [0.0, PI * 0.5, PI * 0.25]:
-		var right := Vector3(cos(angle), 0.0, sin(angle)) * 0.16
-		var lean := Vector3(-sin(angle), 0.0, cos(angle)) * 0.055
-		_add_grass_vertex(surface, -right, Color(0.78, 0.88, 0.72, 1.0))
-		_add_grass_vertex(surface, right, Color(0.86, 0.96, 0.8, 1.0))
-		_add_grass_vertex(surface, Vector3(0, 0.58, 0) + lean, Color(1.0, 1.0, 0.92, 1.0))
+	for index in range(6):
+		var angle := float(index) * 1.047
+		var origin := Vector3(cos(angle * 1.7), 0, sin(angle * 1.7)) * (0.025 + float(index % 2) * 0.018)
+		var right := Vector3(-sin(angle), 0.0, cos(angle)) * (0.009 + float(index % 2) * 0.002)
+		var lean := Vector3(cos(angle), 0.0, sin(angle)) * (0.018 + float(index % 3) * 0.008)
+		var height := 0.14 + float(index % 4) * 0.022
+		_add_grass_blade(surface, origin, right, lean, height, index)
 	return surface.commit()
 
 
+func _wildflower_mesh(material: Material, petal_color: Color) -> ArrayMesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(material)
+	var stem_color := Color(0.16, 0.48, 0.09, 1.0)
+	for angle in [0.0, PI * 0.5]:
+		var right := Vector3(cos(angle), 0.0, sin(angle)) * 0.024
+		_add_colored_quad(
+			surface,
+			-right,
+			right,
+			Vector3(0.02, 0.34, 0) + right * 0.45,
+			Vector3(0.02, 0.34, 0) - right * 0.45,
+			stem_color,
+			stem_color.lightened(0.14)
+		)
+	# Two small leaves keep the flowers readable as plants rather than colored dots.
+	_add_colored_vertex(surface, Vector3(0, 0.12, 0), stem_color)
+	_add_colored_vertex(surface, Vector3(-0.13, 0.22, 0.025), stem_color.lightened(0.08))
+	_add_colored_vertex(surface, Vector3(0.01, 0.2, 0), stem_color.lightened(0.02))
+	_add_colored_vertex(surface, Vector3(0.01, 0.19, 0), stem_color)
+	_add_colored_vertex(surface, Vector3(0.15, 0.27, -0.02), stem_color.lightened(0.1))
+	_add_colored_vertex(surface, Vector3(0.015, 0.25, 0), stem_color.lightened(0.03))
+	var blossom_center := Vector3(0.02, 0.37, 0)
+	for index in range(6):
+		var angle := TAU * float(index) / 6.0
+		var radial := Vector3(cos(angle), sin(angle) * 0.42, sin(angle) * 0.28)
+		var tangent := Vector3(-sin(angle), cos(angle) * 0.42, cos(angle) * 0.28) * 0.032
+		var petal_tip := blossom_center + radial * 0.095
+		_add_colored_vertex(surface, blossom_center - tangent, petal_color.darkened(0.09))
+		_add_colored_vertex(surface, petal_tip, petal_color.lightened(0.08))
+		_add_colored_vertex(surface, blossom_center + tangent, petal_color)
+	var center_color := Color(1.0, 0.7, 0.08, 1.0)
+	for angle in [0.0, PI * 0.5]:
+		var right := Vector3(cos(angle), 0, sin(angle)) * 0.028
+		_add_colored_vertex(surface, blossom_center - right, center_color.darkened(0.08))
+		_add_colored_vertex(surface, blossom_center + right, center_color)
+		_add_colored_vertex(surface, blossom_center + Vector3(0, 0.045, 0), center_color.lightened(0.12))
+	return surface.commit()
+
+
+func _add_grass_blade(
+	surface: SurfaceTool,
+	origin: Vector3,
+	right: Vector3,
+	lean: Vector3,
+	height: float,
+	index: int
+) -> void:
+	var base_color := Color(0.48, 0.66, 0.34, 1.0).darkened(float(index % 3) * 0.035)
+	var mid_color := Color(0.72, 0.86, 0.54, 1.0).lightened(float(index % 2) * 0.025)
+	var tip_color := Color(0.88, 0.96, 0.7, 1.0)
+	var mid := origin + Vector3(0, height * 0.58, 0) + lean * 0.42
+	var tip := origin + Vector3(0, height, 0) + lean
+	_add_colored_quad(
+		surface,
+		origin - right,
+		origin + right,
+		mid + right * 0.56,
+		mid - right * 0.56,
+		base_color,
+		mid_color
+	)
+	_add_colored_vertex(surface, mid - right * 0.56, mid_color.darkened(0.025))
+	_add_colored_vertex(surface, mid + right * 0.56, mid_color)
+	_add_colored_vertex(surface, tip, tip_color)
+
+
+func _add_colored_quad(
+	surface: SurfaceTool,
+	bottom_left: Vector3,
+	bottom_right: Vector3,
+	top_right: Vector3,
+	top_left: Vector3,
+	bottom_color: Color,
+	top_color: Color
+) -> void:
+	_add_colored_vertex(surface, bottom_left, bottom_color)
+	_add_colored_vertex(surface, bottom_right, bottom_color.lightened(0.035))
+	_add_colored_vertex(surface, top_right, top_color)
+	_add_colored_vertex(surface, bottom_left, bottom_color)
+	_add_colored_vertex(surface, top_right, top_color)
+	_add_colored_vertex(surface, top_left, top_color.darkened(0.025))
+
+
 func _add_grass_vertex(surface: SurfaceTool, point: Vector3, color: Color) -> void:
+	surface.set_normal(Vector3.UP)
+	surface.set_color(color)
+	surface.add_vertex(point)
+
+
+func _add_colored_vertex(surface: SurfaceTool, point: Vector3, color: Color) -> void:
 	surface.set_normal(Vector3.UP)
 	surface.set_color(color)
 	surface.add_vertex(point)

@@ -26,8 +26,16 @@ func _ready() -> void:
 		call_deferred("_capture_glade_preview")
 	elif "--capture-hud" in OS.get_cmdline_user_args():
 		call_deferred("_capture_hud_preview")
+	elif "--capture-character" in OS.get_cmdline_user_args():
+		call_deferred("_capture_character_preview")
 	elif "--capture-school" in OS.get_cmdline_user_args():
 		call_deferred("_capture_school_preview")
+	elif "--capture-menu" in OS.get_cmdline_user_args():
+		call_deferred("_capture_menu_preview")
+	elif "--capture-cloudwalk" in OS.get_cmdline_user_args():
+		call_deferred("_capture_cloudwalk_preview")
+	elif "--capture-forest" in OS.get_cmdline_user_args():
+		call_deferred("_capture_forest_preview")
 	elif "--school-preview" in OS.get_cmdline_user_args():
 		call_deferred("_run_school_preview")
 	elif "--attacked-preview" in OS.get_cmdline_user_args():
@@ -72,13 +80,74 @@ func _run_smoke_test() -> void:
 	arrow_key_count += int(_action_has_key(&"move_right", KEY_RIGHT))
 	var camera_controls: Dictionary = player.camera_control_summary()
 	var camera_reset_key := _action_has_key(&"camera_reset", KEY_Q)
+	var attack_keyboard := _action_has_key(&"attack", KEY_F)
+	var attack_mouse := _action_has_mouse_button(&"attack", MOUSE_BUTTON_LEFT)
+	var attack_controller := _action_has_joy_button(&"attack", JOY_BUTTON_B)
+	player.attack_cooldown = 0.0
+	var mouse_attack := InputEventMouseButton.new()
+	mouse_attack.button_index = MOUSE_BUTTON_LEFT
+	mouse_attack.pressed = true
+	player._unhandled_input(mouse_attack)
+	var left_click_triggers_attack: bool = player.attack_cooldown > 0.0
+	player.attack_cooldown = 0.0
+	GameState.set_player_health(int(GameState.player.get("max_health", 100)))
+	player.invulnerability_time = 0.0
+	player.take_damage(7)
+	var health_after_first_hit := int(GameState.player.get("health", 0))
+	player.take_damage(7)
+	var hit_protection_works := int(GameState.player.get("health", 0)) == health_after_first_hit
+	GameState.set_player_health(int(GameState.player.get("max_health", 100)))
+	player.invulnerability_time = 0.0
+	player.health_changed.emit(
+		int(GameState.player.get("health", 100)), int(GameState.player.get("max_health", 100))
+	)
+	var recovery_checkpoint: Vector3 = player.global_position
+	player.set_checkpoint(recovery_checkpoint)
+	player.global_position += Vector3(1.5, 0, 0)
+	player.take_damage(int(GameState.player.get("max_health", 100)) + 10)
+	await get_tree().create_timer(player.respawn_delay + 0.2).timeout
+	var recovery_horizontal_distance := Vector2(
+		player.global_position.x, player.global_position.z
+	).distance_to(Vector2(recovery_checkpoint.x, recovery_checkpoint.z))
+	var death_recovery_works: bool = (
+		not player.recovering_from_defeat
+		and recovery_horizontal_distance < 0.08
+		and int(GameState.player.get("health", 0)) == int(GameState.player.get("max_health", 100))
+		and player.invulnerability_time > 0.0
+	)
+	player.invulnerability_time = 0.0
+	var combat_state: Dictionary = player.combat_summary()
 	var terrain_surface_count := get_tree().get_nodes_in_group("terrain_surface").size()
+	var cloud_terrain_count := get_tree().get_nodes_in_group("cloud_terrain").size()
 	var world_visual_count := get_tree().get_nodes_in_group("world_visual").size()
+	var ancient_tree_count := get_tree().get_nodes_in_group("ancient_tree").size()
+	var detailed_tree_count := get_tree().get_nodes_in_group("detailed_tree").size()
+	var detailed_rock_count := get_tree().get_nodes_in_group("detailed_rock").size()
+	var detailed_ground_cover_count := get_tree().get_nodes_in_group("detailed_ground_cover").size()
+	var wildflower_field_count := get_tree().get_nodes_in_group("wildflower_field").size()
+	var stone_arch_count := get_tree().get_nodes_in_group("stone_arch").size()
+	var checker_court_count := get_tree().get_nodes_in_group("checker_court").size()
+	var rainbow_count := get_tree().get_nodes_in_group("rainbow_landmark").size()
+	var cloud_sea_count := get_tree().get_nodes_in_group("cloud_sea").size()
 	var visual_asset_count := int(ResourceLoader.exists("res://assets/textures/glade_path.png"))
 	visual_asset_count += int(ResourceLoader.exists("res://assets/textures/soft_cloud_sprite.png"))
 	var ground_hit := _terrain_probe(Vector3(0, 8, 10), Vector3(0, -4, 10))
 	var ridge_hit := _terrain_probe(Vector3(-78, 10, -137), Vector3(-78, -4, -137))
+	var cloud_hit := _terrain_probe(Vector3(-25.5, 8, -5), Vector3(-25.5, 2.8, -5))
 	var hud_state: Dictionary = hud.hud_summary()
+	var lep := world.get_node_or_null("Lep") as Node3D
+	var expected_lep_height: float = world.glade_surface_height(Vector3(8.0, 0.0, 5.0)) + 0.035
+	var lep_grounded: bool = is_instance_valid(lep) and absf(lep.position.y - expected_lep_height) < 0.05
+	var cloud_collider := cloud_hit.get("collider") as Node
+	var cloud_walkable: bool = (
+		not cloud_hit.is_empty()
+		and is_instance_valid(cloud_collider)
+		and cloud_collider.is_in_group("cloud_terrain")
+	)
+	hud.toggle_pause_menu()
+	var menu_opens: bool = get_tree().paused and hud.pause_menu.visible
+	hud.toggle_pause_menu()
+	var menu_closes: bool = not get_tree().paused and not hud.pause_menu.visible
 	var level_thresholds_valid := (
 		GameState.experience_target_for_level(1) == 100
 		and GameState.experience_target_for_level(2) == 250
@@ -101,16 +170,42 @@ func _run_smoke_test() -> void:
 			- float(camera_controls.get("zoom_min", 0.0))
 		),
 		"camera_reset_key": camera_reset_key,
+		"attack_keyboard": attack_keyboard,
+		"attack_mouse": attack_mouse,
+		"attack_controller": attack_controller,
+		"left_click_triggers_attack": left_click_triggers_attack,
+		"attack_range": float(combat_state.get("attack_range", 0.0)),
+		"hit_protection": hit_protection_works,
+		"death_recovery": death_recovery_works,
+		"respawn_protection": float(combat_state.get("respawn_invulnerability", 0.0)),
 		"terrain_surface_count": terrain_surface_count,
+		"cloud_terrain_count": cloud_terrain_count,
 		"world_visual_count": world_visual_count,
+		"ancient_tree_count": ancient_tree_count,
+		"detailed_tree_count": detailed_tree_count,
+		"detailed_rock_count": detailed_rock_count,
+		"detailed_ground_cover_count": detailed_ground_cover_count,
+		"wildflower_field_count": wildflower_field_count,
+		"stone_arch_count": stone_arch_count,
+		"checker_court_count": checker_court_count,
+		"rainbow_count": rainbow_count,
+		"cloud_sea_count": cloud_sea_count,
 		"visual_asset_count": visual_asset_count,
 		"terrain_collision": not ground_hit.is_empty(),
 		"ridge_height": float(ridge_hit.get("position", Vector3.ZERO).y),
+		"cloud_walkable": cloud_walkable,
+		"lep_grounded": lep_grounded,
 		"status_panel": bool(hud_state.get("status_panel", false)),
 		"status_layered": bool(hud_state.get("status_layered", false)),
+		"status_visual_style": str(hud_state.get("status_visual_style", "")),
 		"minimap": bool(hud_state.get("minimap", false)),
 		"minimap_region": str(hud_state.get("minimap_region", "")),
 		"debug_overlay_removed": bool(hud_state.get("debug_overlay_removed", false)),
+		"pause_menu": bool(hud_state.get("pause_menu", false)),
+		"menu_keyboard_navigation": bool(hud_state.get("menu_keyboard_navigation", false)),
+		"menu_controller_navigation": bool(hud_state.get("menu_controller_navigation", false)),
+		"combat_help": bool(hud_state.get("combat_help", false)),
+		"menu_opens_and_closes": menu_opens and menu_closes,
 		"level_thresholds_valid": level_thresholds_valid,
 		"audio_assets_loaded": bool(audio_state.get("all_assets_loaded", false)),
 		"music_cue_count": int(audio_state.get("music_cue_count", 0)),
@@ -129,16 +224,44 @@ func _run_smoke_test() -> void:
 			and bool(camera_controls.get("collision", false))
 			and float(camera_controls.get("zoom_max", 0.0)) > float(camera_controls.get("zoom_min", 0.0))
 			and camera_reset_key
+			and attack_keyboard
+			and attack_mouse
+			and attack_controller
+			and left_click_triggers_attack
+			and float(combat_state.get("attack_range", 0.0)) >= 3.2
+			and hit_protection_works
+			and death_recovery_works
+			and float(combat_state.get("respawn_invulnerability", 0.0)) >= 1.5
 			and terrain_surface_count >= 20
+			and cloud_terrain_count >= 20
 			and world_visual_count >= 12
+			and ancient_tree_count >= 9
+			and detailed_tree_count >= 12
+			and detailed_rock_count >= 12
+			and detailed_ground_cover_count >= 8
+			and wildflower_field_count >= 8
+			and stone_arch_count >= 4
+			and checker_court_count >= 3
+			and rainbow_count >= 2
+			and cloud_sea_count == 1
 			and visual_asset_count == 2
 			and not ground_hit.is_empty()
 			and float(ridge_hit.get("position", Vector3.ZERO).y) > 2.0
+			and cloud_walkable
+			and lep_grounded
 			and bool(hud_state.get("status_panel", false))
 			and bool(hud_state.get("status_layered", false))
+			and str(hud_state.get("status_visual_style", "")) == "stormforged_v3"
 			and bool(hud_state.get("minimap", false))
 			and str(hud_state.get("minimap_region", "")) == "Glade"
 			and bool(hud_state.get("debug_overlay_removed", false))
+			and bool(hud_state.get("pause_menu", false))
+			and bool(hud_state.get("combat_help", false))
+			and int(hud_state.get("menu_button_count", 0)) == 3
+			and bool(hud_state.get("menu_keyboard_navigation", false))
+			and bool(hud_state.get("menu_controller_navigation", false))
+			and menu_opens
+			and menu_closes
 			and int(hud_state.get("experience_target", 0)) > 0
 			and level_thresholds_valid
 			and bool(audio_state.get("all_assets_loaded", false))
@@ -508,6 +631,19 @@ func _capture_hud_preview() -> void:
 	await _capture_viewport("/tmp/cloud-shifters-hud-game.png")
 
 
+func _capture_character_preview() -> void:
+	GameState.new_game()
+	player.global_position = world.authored_to_world(Vector3(0, 2.5, 12))
+	var camera_yaw: Node3D = player.get_node("CameraYaw")
+	var spring_arm: SpringArm3D = player.get_node("CameraYaw/SpringArm3D")
+	camera_yaw.rotation.y = 0.0
+	player.visuals.rotation.y = 0.0
+	spring_arm.rotation.x = -0.1
+	spring_arm.spring_length = 2.65
+	hud.visible = false
+	await _capture_viewport("/tmp/cloud-shifters-character-game.png")
+
+
 func _capture_school_preview() -> void:
 	await _run_school_preview()
 	player.global_position = world.authored_to_world(Vector3(0, 3.5, -91))
@@ -523,6 +659,33 @@ func _capture_palace_preview() -> void:
 	player.global_position = world.authored_to_world(Vector3(260, 2.5, -78))
 	player.visuals.rotation.y = PI
 	await _capture_viewport("/tmp/cloud-shifters-palace-game.png")
+
+
+func _capture_menu_preview() -> void:
+	await get_tree().process_frame
+	hud.toggle_pause_menu()
+	get_tree().paused = false
+	await _capture_viewport("/tmp/cloud-shifters-menu-game.png")
+
+
+func _capture_cloudwalk_preview() -> void:
+	await get_tree().process_frame
+	player.global_position = world.authored_to_world(Vector3(-25.5, 5.1, -5.0))
+	player.camera_yaw.rotation.y = -0.72
+	player.target_camera_yaw = -0.72
+	player.spring_arm.rotation.x = -0.2
+	player.target_camera_pitch = -0.2
+	await _capture_viewport("/tmp/cloud-shifters-cloudwalk-game.png")
+
+
+func _capture_forest_preview() -> void:
+	await get_tree().process_frame
+	player.global_position = world.authored_to_world(Vector3(18.0, 7.0, 8.0))
+	player.camera_yaw.rotation.y = -PI * 0.5
+	player.target_camera_yaw = -PI * 0.5
+	player.spring_arm.rotation.x = -0.16
+	player.target_camera_pitch = -0.16
+	await _capture_viewport("/tmp/cloud-shifters-forest-game.png")
 
 
 func _capture_viewport(path: String) -> void:
@@ -548,12 +711,23 @@ func _ensure_input_map() -> void:
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("interact", KEY_E)
 	_add_key_action("attack", KEY_F)
+	_add_key_action("attack", KEY_J)
 	_add_key_action("flight", KEY_SHIFT)
 	_add_key_action("toggle_world_state", KEY_T)
 	_add_key_action("toggle_recovered_layout", KEY_R)
 	_add_key_action("save_game", KEY_F5)
 	_add_key_action("release_mouse", KEY_ESCAPE)
 	_add_key_action("camera_reset", KEY_Q)
+	_add_key_action("pause_menu", KEY_M)
+	_add_key_action("pause_menu", KEY_ESCAPE)
+	_add_key_action("menu_up", KEY_W)
+	_add_key_action("menu_up", KEY_UP)
+	_add_key_action("menu_down", KEY_S)
+	_add_key_action("menu_down", KEY_DOWN)
+	_add_key_action("menu_confirm", KEY_E)
+	_add_key_action("menu_confirm", KEY_ENTER)
+	_add_key_action("menu_confirm", KEY_SPACE)
+	_add_key_action("menu_back", KEY_ESCAPE)
 	_add_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_add_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_add_joy_axis("move_forward", JOY_AXIS_LEFT_Y, -1.0)
@@ -565,6 +739,11 @@ func _ensure_input_map() -> void:
 	_add_joy_button("camera_reset", JOY_BUTTON_RIGHT_STICK)
 	_add_joy_button("camera_zoom_in", JOY_BUTTON_DPAD_UP)
 	_add_joy_button("camera_zoom_out", JOY_BUTTON_DPAD_DOWN)
+	_add_joy_button("pause_menu", JOY_BUTTON_START)
+	_add_joy_button("menu_up", JOY_BUTTON_DPAD_UP)
+	_add_joy_button("menu_down", JOY_BUTTON_DPAD_DOWN)
+	_add_joy_button("menu_confirm", JOY_BUTTON_A)
+	_add_joy_button("menu_back", JOY_BUTTON_B)
 	_add_mouse_action("attack", MOUSE_BUTTON_LEFT)
 
 
@@ -605,5 +784,19 @@ func _add_mouse_action(action: StringName, button: MouseButton) -> void:
 func _action_has_key(action: StringName, keycode: Key) -> bool:
 	for event in InputMap.action_get_events(action):
 		if event is InputEventKey and event.physical_keycode == keycode:
+			return true
+	return false
+
+
+func _action_has_mouse_button(action: StringName, button: MouseButton) -> bool:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventMouseButton and event.button_index == button:
+			return true
+	return false
+
+
+func _action_has_joy_button(action: StringName, button: JoyButton) -> bool:
+	for event in InputMap.action_get_events(action):
+		if event is InputEventJoypadButton and event.button_index == button:
 			return true
 	return false
