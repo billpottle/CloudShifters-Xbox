@@ -19,6 +19,12 @@ func interaction_text() -> String:
 
 
 func interact(_player: Node) -> void:
+	if not GameState.get_story_flag(&"gregor_defeated"):
+		message_requested.emit(
+			"%s: The academy trials are sealed until Gregor is defeated on the school road."
+			% station_name
+		)
+		return
 	var state := GameState.get_quest_state(badge_id)
 	if state == "locked" or state == "not_started":
 		GameState.set_quest_state(badge_id, "active")

@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 @export var follow_distance := 3.0
 @export var move_speed := 5.5
+@export var catch_up_speed := 14.0
 @export var attack_range := 3.0
 
 var attack_cooldown := 0.0
@@ -19,10 +20,15 @@ func _physics_process(delta: float) -> void:
 	var offset := target_position - global_position
 	var distance := Vector2(offset.x, offset.z).length()
 	var desired_distance := attack_range if is_instance_valid(enemy) else follow_distance
+	var current_speed := (
+		catch_up_speed
+		if not is_instance_valid(enemy) and distance > follow_distance * 3.0
+		else move_speed
+	)
 	if distance > desired_distance:
 		var direction := Vector3(offset.x, 0, offset.z).normalized()
-		velocity.x = direction.x * move_speed
-		velocity.z = direction.z * move_speed
+		velocity.x = direction.x * current_speed
+		velocity.z = direction.z * current_speed
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * delta * 4.0)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * delta * 4.0)
@@ -45,4 +51,3 @@ func _nearest_enemy(origin: Vector3, radius: float) -> Node3D:
 			nearest = candidate
 			nearest_distance = distance
 	return nearest
-

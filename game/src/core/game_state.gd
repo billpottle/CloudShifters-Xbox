@@ -147,6 +147,12 @@ func get_quest_state(quest_id: StringName) -> String:
 
 
 func set_quest_state(quest_id: StringName, state: String) -> void:
+	if (
+		String(quest_id) in SCHOOL_BADGE_TARGETS
+		and state != "locked"
+		and not get_story_flag(&"gregor_defeated")
+	):
+		return
 	if get_quest_state(quest_id) == state:
 		return
 	quests[String(quest_id)] = state
@@ -159,12 +165,19 @@ func get_quest_progress(quest_id: StringName) -> int:
 
 
 func set_quest_progress(quest_id: StringName, value: int) -> void:
+	if (
+		String(quest_id) in SCHOOL_BADGE_TARGETS
+		and not get_story_flag(&"gregor_defeated")
+	):
+		return
 	quest_progress[String(quest_id)] = maxi(value, 0)
 	quest_changed.emit(quest_id, get_quest_state(quest_id))
 	progression_changed.emit()
 
 
 func get_school_badge_count() -> int:
+	if not get_story_flag(&"gregor_defeated"):
+		return 0
 	var count := 0
 	for badge_id in SCHOOL_BADGE_TARGETS:
 		if get_quest_state(StringName(badge_id)) == "complete":
@@ -297,6 +310,7 @@ func load_game() -> Error:
 	quest_progress = parsed.get("quest_progress", {"rat_badge": 0}).duplicate(true)
 	quest_progress["village_defense"] = int(quest_progress.get("village_defense", 0))
 	_ensure_school_badges()
+	_enforce_progression_invariants()
 	player = parsed.get("player", {}).duplicate(true)
 	_normalize_player_progression()
 	progression_changed.emit()
@@ -328,3 +342,13 @@ func _normalize_player_progression() -> void:
 	)
 	player["gold"] = maxi(0, int(player.get("gold", 0)))
 	player["inventory"] = player.get("inventory", [])
+
+
+func _enforce_progression_invariants() -> void:
+	if get_story_flag(&"gregor_defeated"):
+		quests["clear_school_road"] = "complete"
+		return
+	for badge_id in SCHOOL_BADGE_TARGETS:
+		quests[badge_id] = "locked"
+		quest_progress[badge_id] = 0
+		story_flags["%s_earned" % badge_id] = false

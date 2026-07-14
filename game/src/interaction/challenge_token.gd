@@ -20,6 +20,11 @@ func _process(delta: float) -> void:
 func _on_body_entered(body: Node3D) -> void:
 	if not body.is_in_group("player"):
 		return
+	if (
+		not GameState.get_story_flag(&"gregor_defeated")
+		or GameState.get_quest_state(badge_id) != "active"
+	):
+		return
 	AudioManager.play_sfx("pickup", 1.0 + float(abs(String(badge_id).hash()) % 5) * 0.018)
 	collected.emit(badge_id)
 	queue_free()

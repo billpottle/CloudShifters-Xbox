@@ -6,6 +6,8 @@ signal message_requested(message: String)
 signal combat_state_changed(active: bool)
 
 @export var move_speed := 8.5
+@export var sprint_multiplier := 1.75
+@export var flight_move_multiplier := 1.45
 @export var acceleration := 24.0
 @export var jump_velocity := 8.0
 @export var mouse_sensitivity := 0.0025
@@ -24,6 +26,7 @@ signal combat_state_changed(active: bool)
 @onready var visuals: Node3D = $Visuals
 @onready var camera_yaw: Node3D = $CameraYaw
 @onready var spring_arm: SpringArm3D = $CameraYaw/SpringArm3D
+@onready var camera: Camera3D = $CameraYaw/SpringArm3D/Camera3D
 @onready var wings: Node3D = $Visuals
 
 var gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 18.0))
@@ -36,6 +39,8 @@ var target_camera_distance := 7.0
 var invulnerability_time := 0.0
 var recovering_from_defeat := false
 var combat_active := false
+var sprinting := false
+var base_camera_fov := 65.0
 
 
 func _ready() -> void:
@@ -49,6 +54,7 @@ func _ready() -> void:
 	target_camera_yaw = camera_yaw.rotation.y
 	target_camera_pitch = spring_arm.rotation.x
 	target_camera_distance = spring_arm.spring_length
+	base_camera_fov = camera.fov
 	spring_arm.add_excluded_object(get_rid())
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -101,6 +107,7 @@ func _process(delta: float) -> void:
 	spring_arm.spring_length = lerpf(
 		spring_arm.spring_length, target_camera_distance, zoom_blend
 	)
+	camera.fov = lerpf(camera.fov, base_camera_fov + (5.0 if sprinting else 0.0), camera_blend)
 
 
 func _physics_process(delta: float) -> void:
@@ -110,6 +117,7 @@ func _physics_process(delta: float) -> void:
 	_update_combat_state()
 	_update_controller_camera(delta)
 	if recovering_from_defeat:
+		sprinting = false
 		velocity = Vector3.ZERO
 		return
 	var flying := GameState.get_story_flag(&"has_wings") and Input.is_action_pressed("flight")
@@ -122,6 +130,11 @@ func _physics_process(delta: float) -> void:
 		AudioManager.play_sfx("jump", 1.0 + randf_range(-0.035, 0.035))
 
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	sprinting = (
+		Input.is_action_pressed("sprint")
+		and input_vector.length_squared() > 0.01
+		and not flying
+	)
 	var forward := -camera_yaw.global_transform.basis.z
 	var right := camera_yaw.global_transform.basis.x
 	forward.y = 0.0
@@ -129,7 +142,12 @@ func _physics_process(delta: float) -> void:
 	forward = forward.normalized()
 	right = right.normalized()
 	var direction := (right * input_vector.x + forward * -input_vector.y).normalized()
-	var target_velocity := direction * move_speed
+	var target_speed := move_speed
+	if flying:
+		target_speed *= flight_move_multiplier
+	elif sprinting:
+		target_speed *= sprint_multiplier
+	var target_velocity := direction * target_speed
 	velocity.x = move_toward(velocity.x, target_velocity.x, acceleration * delta)
 	velocity.z = move_toward(velocity.z, target_velocity.z, acceleration * delta)
 	if direction.length_squared() > 0.01:
@@ -145,7 +163,7 @@ func _on_story_flag_changed(flag_name: StringName, value: bool) -> void:
 	if flag_name == &"has_wings":
 		_update_wings(value)
 		if value:
-			message_requested.emit("Wings earned! Hold Shift or RB to fly.")
+			message_requested.emit("Wings earned! You can fly now.")
 
 
 func _update_wings(visible: bool) -> void:
@@ -167,7 +185,7 @@ func _update_interaction_target() -> void:
 	current_interactable = nearest
 	var prompt := ""
 	if is_instance_valid(current_interactable) and current_interactable.has_method("interaction_text"):
-		prompt = "E / X: %s" % current_interactable.interaction_text()
+		prompt = current_interactable.interaction_text()
 	interaction_target_changed.emit(prompt)
 
 
@@ -216,6 +234,8 @@ func set_checkpoint(position_value: Vector3) -> void:
 func combat_summary() -> Dictionary:
 	return {
 		"attack_range": attack_range,
+		"move_speed": move_speed,
+		"sprint_speed": move_speed * sprint_multiplier,
 		"hit_invulnerability": hit_invulnerability,
 		"respawn_invulnerability": respawn_invulnerability,
 		"recovering": recovering_from_defeat,
@@ -241,7 +261,7 @@ func _recover_from_defeat() -> void:
 	recovering_from_defeat = false
 	if visuals.has_method("play_recover"):
 		visuals.play_recover()
-	message_requested.emit("Recovered — you are protected briefly. LMB / F / B attacks.")
+	message_requested.emit("Recovered — you are protected briefly.")
 
 
 func _update_combat_state() -> void:

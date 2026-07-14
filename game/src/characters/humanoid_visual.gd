@@ -284,7 +284,17 @@ func _leg_pivot(node_name: String, location: Vector3) -> Node3D:
 	add_child(pivot)
 	_capsule(pivot, "Trouser", Vector3(0, -0.38 if heroic_proportions else -0.31, 0), 0.135 if heroic_proportions else 0.145, 0.78 if heroic_proportions else 0.6, trouser_color, "cloth")
 	_capsule(pivot, "Boot", Vector3(0, -0.88 if heroic_proportions else -0.72, 0.075), 0.145 if heroic_proportions else 0.155, 0.54 if heroic_proportions else 0.43, boot_color, "leather")
-	_box(pivot, "BootToe", Vector3(0, -1.08 if heroic_proportions else -0.86, 0.18), Vector3(0.27, 0.19, 0.38) if heroic_proportions else Vector3(0.29, 0.18, 0.36), boot_color, "leather")
+	_sphere(
+		pivot,
+		"BootToe",
+		Vector3(0, -1.08 if heroic_proportions else -0.86, 0.18),
+		Vector3(0.17, 0.12, 0.26) if heroic_proportions else Vector3(0.18, 0.12, 0.25),
+		boot_color,
+		"leather",
+		Vector3(-0.08, 0, 0),
+		16,
+		8
+	)
 	return pivot
 
 
@@ -405,8 +415,8 @@ func _sphere(
 	color: Color,
 	surface := "matte",
 	rotation_value := Vector3.ZERO,
-	segments := 12,
-	ring_count := 6
+	segments := 18,
+	ring_count := 9
 ) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.name = node_name
@@ -441,8 +451,8 @@ func _capsule(
 	var mesh := CapsuleMesh.new()
 	mesh.radius = radius
 	mesh.height = maxf(height, radius * 2.05)
-	mesh.radial_segments = 12
-	mesh.rings = 5
+	mesh.radial_segments = 16
+	mesh.rings = 8
 	instance.mesh = mesh
 	instance.material_override = _material(color, surface)
 	parent.add_child(instance)
@@ -470,7 +480,7 @@ func _tapered(
 	mesh.top_radius = top_radius
 	mesh.bottom_radius = bottom_radius
 	mesh.height = height
-	mesh.radial_segments = 10
+	mesh.radial_segments = 14
 	instance.mesh = mesh
 	instance.material_override = _material(color, surface)
 	parent.add_child(instance)

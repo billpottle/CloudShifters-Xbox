@@ -60,16 +60,18 @@ Run the Godot smoke test with a Godot 4.7 executable:
 godot --headless --path game -- --smoke-test
 ```
 
-Prototype controls are `WASD` or the arrow keys to move, `E` to interact, `F`,
+Prototype controls are `WASD` or the arrow keys to move, `Ctrl`/`Shift` or the
+controller left-stick click to sprint, `E` to interact, `F`,
 `J`, left-click, or controller B for an aura strike, `Space` to jump, `T` to preview the attacked
 Glade state, `R` to show or hide the recovered source layout, and `F5` to save.
 Press `M`, `Esc`, or controller Start for the field menu. Navigate it with
-`W`/`S`, arrow keys, or the D-pad; select with `E`, Enter, Space, or controller
+`W`/`S`, arrow keys, the left stick, or the D-pad; select with `E`, Enter, Space, or controller
 A; and go back with `Esc` or controller B.
 Move the mouse or controller right stick to orbit the camera, use the mouse
 wheel or D-pad up/down to zoom, and press `Q` or the right stick to recenter.
 The spring-arm camera automatically moves forward when scenery blocks the view.
-After earning wings, hold `Shift` or the controller right bumper to fly.
+After earning wings, hold `Shift` or the controller right bumper to fly; use
+`Ctrl` or the controller left-stick click when you want to keep sprinting on the ground.
 
 For development, append `-- --school-preview` to the Godot command to begin at
 the connected school campus without playing through the Glade opening first.

@@ -5,6 +5,10 @@ const GRASS_TEXTURE := "res://assets/textures/glade_grass.png"
 const STONE_TEXTURE := "res://assets/textures/castle_stone.png"
 const WOOD_TEXTURE := "res://assets/textures/dark_timber.png"
 const SAND_TEXTURE := "res://assets/textures/tiberius_sand.png"
+const SMALL_PROP_VISIBILITY_RANGE := 82.0
+const TREE_VISIBILITY_RANGE := 125.0
+const DEFAULT_PROP_VISIBILITY_RANGE := 165.0
+const LARGE_PROP_VISIBILITY_RANGE := 285.0
 
 var _materials: Dictionary = {}
 
@@ -43,12 +47,30 @@ func material(
 		result.uv1_triplanar = true
 		result.uv1_world_triplanar = true
 		result.uv1_scale = Vector3.ONE * uv_scale
+		result.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		var normal_path := "%s_normal.png" % texture_path.get_basename()
+		if ResourceLoader.exists(normal_path):
+			result.normal_enabled = true
+			result.normal_texture = load(normal_path)
+			result.normal_scale = _normal_strength(texture_path)
 	if emission != Color.BLACK:
 		result.emission_enabled = true
 		result.emission = emission
 		result.emission_energy_multiplier = 2.1
 	_materials[cache_key] = result
 	return result
+
+
+func _normal_strength(texture_path: String) -> float:
+	if "castle_stone" in texture_path:
+		return 0.78
+	if "dark_timber" in texture_path:
+		return 0.62
+	if "glade_path" in texture_path:
+		return 0.7
+	if "glade_grass" in texture_path:
+		return 0.42
+	return 0.5
 
 
 func create_from_source(
@@ -109,9 +131,14 @@ func create_house(
 	var plaster := material("house_plaster", Color(0.82, 0.72, 0.54))
 	var timber := material("timber", Color(0.78, 0.68, 0.58), WOOD_TEXTURE, 0.42)
 	var stone := material("roof_stone", Color(0.72, 0.8, 0.9), STONE_TEXTURE, 0.34)
+	var foundation := material("house_foundation", Color(0.38, 0.43, 0.48), STONE_TEXTURE, 0.3)
+	_box(root, Vector3(0, 0.28, 0), Vector3(7.2, 0.56, 6.0), foundation)
 	_box(root, Vector3(0, 2.0, 0), Vector3(6.8, 4.0, 5.6), plaster)
-	_box(root, Vector3(-1.9, 4.1, 0), Vector3(4.1, 0.42, 6.2), stone, Vector3(0, 0, -0.52))
-	_box(root, Vector3(1.9, 4.1, 0), Vector3(4.1, 0.42, 6.2), stone, Vector3(0, 0, 0.52))
+	_prism(root, Vector3(0, 4.85, 0), Vector3(7.8, 2.25, 6.5), stone)
+	for x in [-3.38, 3.38]:
+		_cylinder(root, Vector3(x, 2.08, 2.82), 0.11, 0.15, 4.15, timber, 8)
+	for side in [-1.0, 1.0]:
+		_box(root, Vector3(side * 1.86, 4.32, 2.92), Vector3(4.25, 0.22, 0.24), timber, Vector3(0, 0, side * 0.5))
 	for x in [-3.1, 0.0, 3.1]:
 		_box(root, Vector3(x, 2.05, 2.86), Vector3(0.28, 4.1, 0.28), timber)
 	for y in [0.2, 3.85]:
@@ -137,8 +164,10 @@ func create_school_wing(
 	var roof := material("academy_roof", Color(0.22, 0.31, 0.42), STONE_TEXTURE, 0.31)
 	_box(root, Vector3(0, 0.35, 0), Vector3(15.0, 0.7, 43.0), stone)
 	_box(root, Vector3(0, 3.7, 0), Vector3(13.5, 6.7, 41.0), plaster)
-	_box(root, Vector3(-4.0, 7.55, 0), Vector3(8.7, 0.58, 43.0), roof, Vector3(0, 0, -0.52))
-	_box(root, Vector3(4.0, 7.55, 0), Vector3(8.7, 0.58, 43.0), roof, Vector3(0, 0, 0.52))
+	_prism(root, Vector3(0, 8.15, 0), Vector3(15.6, 3.1, 43.8), roof)
+	for z in [-20.45, 20.45]:
+		for side in [-1.0, 1.0]:
+			_box(root, Vector3(side * 3.75, 7.78, z), Vector3(8.1, 0.25, 0.26), timber, Vector3(0, 0, side * 0.39))
 	for z in [-17.5, -8.8, 0.0, 8.8, 17.5]:
 		_box(root, Vector3(facing_center * 6.85, 3.7, z), Vector3(0.35, 7.2, 0.5), timber)
 		var window_root := Node3D.new()
@@ -183,24 +212,24 @@ func create_tree(
 ) -> Node3D:
 	var root := _root(parent, prop_name, position_value, scale_value, true)
 	root.add_to_group("detailed_tree")
-	var bark := material("glade_bark", Color(0.23, 0.12, 0.055), WOOD_TEXTURE, 0.52)
-	var bark_light := material("glade_bark_light", Color(0.38, 0.2, 0.075), WOOD_TEXTURE, 0.5)
+	var bark := material("glade_bark", Color(0.29, 0.15, 0.065), WOOD_TEXTURE, 0.52)
+	var bark_light := material("glade_bark_light", Color(0.46, 0.25, 0.09), WOOD_TEXTURE, 0.5)
 	var bark_shadow := material("glade_bark_shadow", Color(0.105, 0.045, 0.018), WOOD_TEXTURE, 0.44)
-	var leaves := material("glade_leaves", Color(0.055, 0.22, 0.045), GRASS_TEXTURE, 0.6)
-	var leaf_light := material("glade_leaf_light", Color(0.11, 0.36, 0.07), GRASS_TEXTURE, 0.58)
-	var leaf_shadow := material("glade_leaf_shadow", Color(0.018, 0.105, 0.03), GRASS_TEXTURE, 0.62)
-	_cylinder(root, Vector3(0, 2.35, 0), 0.5, 0.86, 4.7, bark, 8, Vector3(0.035, 0, -0.04))
+	var leaves := material("glade_leaves", Color(0.075, 0.3, 0.055), GRASS_TEXTURE, 0.6)
+	var leaf_light := material("glade_leaf_light", Color(0.15, 0.46, 0.085), GRASS_TEXTURE, 0.58)
+	var leaf_shadow := material("glade_leaf_shadow", Color(0.025, 0.145, 0.038), GRASS_TEXTURE, 0.62)
+	_cylinder(root, Vector3(0, 2.35, 0), 0.5, 0.86, 4.7, bark, 14, Vector3(0.035, 0, -0.04))
 	for groove in [
 		[Vector3(0.48, 2.32, 0.17), 0.02],
 		[Vector3(-0.35, 2.18, 0.39), -0.055],
 		[Vector3(0.08, 2.5, -0.53), 0.04],
 	]:
-		_cylinder(root, groove[0], 0.02, 0.055, 3.7, bark_shadow, 5, Vector3(0, 0, float(groove[1])))
+		_cylinder(root, groove[0], 0.02, 0.055, 3.7, bark_shadow, 8, Vector3(0, 0, float(groove[1])))
 	_sphere(root, Vector3(0.18, 2.72, 0.47), Vector3(0.2, 0.27, 0.075), bark_shadow, Vector3(-0.12, 0.22, 0))
 	_sphere(root, Vector3(0.18, 2.72, 0.505), Vector3(0.09, 0.13, 0.035), bark_light)
-	_cylinder(root, Vector3(-0.62, 4.35, 0), 0.2, 0.4, 3.2, bark_light, 7, Vector3(0, 0, -0.56))
-	_cylinder(root, Vector3(0.8, 4.15, 0.2), 0.18, 0.36, 3.0, bark, 7, Vector3(0.34, 0, 0.62))
-	_cylinder(root, Vector3(0.1, 4.75, -0.62), 0.15, 0.29, 2.45, bark_light, 6, Vector3(-0.58, 0.12, 0.08))
+	_cylinder(root, Vector3(-0.62, 4.35, 0), 0.2, 0.4, 3.2, bark_light, 11, Vector3(0, 0, -0.56))
+	_cylinder(root, Vector3(0.8, 4.15, 0.2), 0.18, 0.36, 3.0, bark, 11, Vector3(0.34, 0, 0.62))
+	_cylinder(root, Vector3(0.1, 4.75, -0.62), 0.15, 0.29, 2.45, bark_light, 10, Vector3(-0.58, 0.12, 0.08))
 	for root_definition in [
 		[Vector3(0.85, 0.28, 0), Vector3(1.55, 0.24, 0.42), Vector3(0, 0, PI * 0.5)],
 		[Vector3(-0.72, 0.24, 0.52), Vector3(1.38, 0.2, 0.34), Vector3(PI * 0.5, 0, PI * 0.38)],
@@ -216,18 +245,21 @@ func create_tree(
 			0.28,
 			root_size.x,
 			bark,
-			6,
+			9,
 			root_rotation
 		)
-	_sphere(root, Vector3(0, 6.2, 0), Vector3(2.85, 0.82, 2.5), leaves)
-	_sphere(root, Vector3(-2.1, 5.95, 0.12), Vector3(1.8, 0.68, 1.65), leaves)
-	_sphere(root, Vector3(2.05, 5.85, -0.12), Vector3(1.85, 0.72, 1.62), leaves)
-	_sphere(root, Vector3(-0.65, 6.68, -0.35), Vector3(1.55, 0.56, 1.45), leaf_light)
-	_sphere(root, Vector3(1.15, 6.5, 0.32), Vector3(1.7, 0.58, 1.38), leaf_light)
-	_sphere(root, Vector3(-2.7, 6.18, -0.5), Vector3(0.95, 0.38, 0.92), leaf_shadow)
-	_sphere(root, Vector3(2.62, 6.05, 0.46), Vector3(1.0, 0.4, 0.88), leaf_shadow)
-	_sphere(root, Vector3(-1.58, 6.82, 0.7), Vector3(0.82, 0.34, 0.8), leaf_light)
-	_sphere(root, Vector3(1.9, 6.67, -0.72), Vector3(0.9, 0.36, 0.78), leaf_light)
+	# Layered, vertically rounded crowns avoid the flat "umbrella" silhouette of
+	# the early proxy trees while preserving Project Spark's bold shapes.
+	_sphere(root, Vector3(0, 6.25, 0), Vector3(2.55, 1.32, 2.28), leaves, Vector3.ZERO, 24, 12)
+	_sphere(root, Vector3(-1.92, 5.98, 0.16), Vector3(1.72, 1.08, 1.58), leaves, Vector3.ZERO, 22, 11)
+	_sphere(root, Vector3(1.9, 5.9, -0.18), Vector3(1.75, 1.12, 1.55), leaves, Vector3.ZERO, 22, 11)
+	_sphere(root, Vector3(-0.72, 7.1, -0.42), Vector3(1.5, 1.02, 1.4), leaf_light, Vector3.ZERO, 22, 11)
+	_sphere(root, Vector3(1.08, 6.92, 0.38), Vector3(1.6, 1.06, 1.34), leaf_light, Vector3.ZERO, 22, 11)
+	_sphere(root, Vector3(-2.62, 5.72, -0.48), Vector3(1.05, 0.76, 0.98), leaf_shadow, Vector3.ZERO, 18, 9)
+	_sphere(root, Vector3(2.52, 5.68, 0.42), Vector3(1.08, 0.78, 0.94), leaf_shadow, Vector3.ZERO, 18, 9)
+	_sphere(root, Vector3(-1.62, 7.18, 0.7), Vector3(0.94, 0.72, 0.88), leaf_light, Vector3.ZERO, 18, 9)
+	_sphere(root, Vector3(1.82, 7.05, -0.74), Vector3(0.98, 0.74, 0.84), leaf_light, Vector3.ZERO, 18, 9)
+	_sphere(root, Vector3(0.18, 7.48, 0.22), Vector3(1.08, 0.72, 1.0), leaf_light, Vector3.ZERO, 20, 10)
 	_collision_cylinder(root, Vector3(0, 2.35, 0), 0.9, 4.7)
 	return root
 
@@ -239,41 +271,41 @@ func create_ancient_tree(
 	root.add_to_group("world_visual")
 	root.add_to_group("ancient_tree")
 	root.add_to_group("detailed_tree")
-	var bark := material("ancient_bark", Color(0.24, 0.09, 0.028), WOOD_TEXTURE, 0.46)
-	var bark_ridge := material("ancient_bark_ridge", Color(0.43, 0.17, 0.045), WOOD_TEXTURE, 0.43)
+	var bark := material("ancient_bark", Color(0.3, 0.13, 0.038), WOOD_TEXTURE, 0.46)
+	var bark_ridge := material("ancient_bark_ridge", Color(0.5, 0.22, 0.06), WOOD_TEXTURE, 0.43)
 	var bark_cleft := material("ancient_bark_cleft", Color(0.075, 0.02, 0.008), WOOD_TEXTURE, 0.38)
-	var leaves := material("ancient_leaves", Color(0.045, 0.22, 0.04), GRASS_TEXTURE, 0.54)
-	var leaf_light := material("ancient_leaf_light", Color(0.12, 0.39, 0.065), GRASS_TEXTURE, 0.52)
-	var leaf_deep := material("ancient_leaf_deep", Color(0.012, 0.085, 0.025), GRASS_TEXTURE, 0.6)
-	_cylinder(root, Vector3(0, 3.45, 0), 0.86, 1.42, 6.9, bark, 9, Vector3(0.04, 0, -0.08))
+	var leaves := material("ancient_leaves", Color(0.065, 0.29, 0.05), GRASS_TEXTURE, 0.54)
+	var leaf_light := material("ancient_leaf_light", Color(0.16, 0.47, 0.085), GRASS_TEXTURE, 0.52)
+	var leaf_deep := material("ancient_leaf_deep", Color(0.018, 0.125, 0.032), GRASS_TEXTURE, 0.6)
+	_cylinder(root, Vector3(0, 3.45, 0), 0.86, 1.42, 6.9, bark, 16, Vector3(0.04, 0, -0.08))
 	for groove in [
 		[Vector3(0.8, 3.35, 0.28), 0.03],
 		[Vector3(-0.62, 3.15, 0.62), -0.045],
 		[Vector3(0.22, 3.55, -0.94), 0.07],
 		[Vector3(-0.94, 3.45, -0.12), -0.02],
 	]:
-		_cylinder(root, groove[0], 0.025, 0.075, 5.65, bark_cleft, 5, Vector3(0, 0, float(groove[1])))
+		_cylinder(root, groove[0], 0.025, 0.075, 5.65, bark_cleft, 8, Vector3(0, 0, float(groove[1])))
 	_sphere(root, Vector3(-0.3, 4.25, 1.02), Vector3(0.31, 0.4, 0.105), bark_cleft, Vector3(0.08, -0.18, 0))
 	_sphere(root, Vector3(-0.3, 4.25, 1.07), Vector3(0.14, 0.19, 0.045), bark_ridge)
-	_cylinder(root, Vector3(-1.15, 6.05, 0.08), 0.34, 0.7, 4.7, bark_ridge, 8, Vector3(0, 0, -0.68))
-	_cylinder(root, Vector3(1.35, 5.85, -0.1), 0.32, 0.66, 4.5, bark, 8, Vector3(-0.08, 0, 0.7))
-	_cylinder(root, Vector3(0.15, 6.65, -1.15), 0.26, 0.52, 3.8, bark_ridge, 7, Vector3(-0.7, 0.2, 0.05))
-	_cylinder(root, Vector3(-0.05, 6.45, 1.1), 0.25, 0.5, 3.65, bark, 7, Vector3(0.7, -0.15, -0.04))
+	_cylinder(root, Vector3(-1.15, 6.05, 0.08), 0.34, 0.7, 4.7, bark_ridge, 12, Vector3(0, 0, -0.68))
+	_cylinder(root, Vector3(1.35, 5.85, -0.1), 0.32, 0.66, 4.5, bark, 12, Vector3(-0.08, 0, 0.7))
+	_cylinder(root, Vector3(0.15, 6.65, -1.15), 0.26, 0.52, 3.8, bark_ridge, 10, Vector3(-0.7, 0.2, 0.05))
+	_cylinder(root, Vector3(-0.05, 6.45, 1.1), 0.25, 0.5, 3.65, bark, 10, Vector3(0.7, -0.15, -0.04))
 	for angle in [0.0, 1.25, 2.5, 3.75, 5.0]:
 		var direction := Vector3(cos(angle), 0, sin(angle))
 		var root_rotation := Vector3(direction.z * PI * 0.5, angle, -direction.x * PI * 0.5)
-		_cylinder(root, direction * 1.05 + Vector3(0, 0.32, 0), 0.1, 0.38, 2.6, bark, 7, root_rotation)
-	_sphere(root, Vector3(0, 8.55, 0), Vector3(5.1, 1.05, 4.5), leaves)
-	_sphere(root, Vector3(-3.65, 8.2, 0.25), Vector3(3.15, 0.92, 2.8), leaves)
-	_sphere(root, Vector3(3.55, 8.15, -0.3), Vector3(3.0, 0.88, 2.75), leaves)
-	_sphere(root, Vector3(-1.15, 9.18, -0.75), Vector3(2.55, 0.72, 2.35), leaf_light)
-	_sphere(root, Vector3(2.0, 8.95, 0.65), Vector3(2.7, 0.76, 2.2), leaf_light)
-	_sphere(root, Vector3(-3.25, 8.65, -0.4), Vector3(1.55, 0.5, 1.45), leaf_light)
-	_sphere(root, Vector3(3.35, 8.58, 0.25), Vector3(1.5, 0.48, 1.4), leaf_light)
-	_sphere(root, Vector3(-4.25, 7.92, -0.55), Vector3(1.65, 0.5, 1.52), leaf_deep)
-	_sphere(root, Vector3(4.18, 7.9, 0.52), Vector3(1.6, 0.48, 1.48), leaf_deep)
-	_sphere(root, Vector3(-2.15, 9.25, 1.25), Vector3(1.4, 0.43, 1.35), leaf_light)
-	_sphere(root, Vector3(2.65, 9.1, -1.15), Vector3(1.45, 0.45, 1.3), leaf_light)
+		_cylinder(root, direction * 1.05 + Vector3(0, 0.32, 0), 0.1, 0.38, 2.6, bark, 10, root_rotation)
+	_sphere(root, Vector3(0, 8.65, 0), Vector3(4.7, 2.15, 4.25), leaves, Vector3.ZERO, 26, 13)
+	_sphere(root, Vector3(-3.45, 8.18, 0.3), Vector3(2.95, 1.72, 2.68), leaves, Vector3.ZERO, 24, 12)
+	_sphere(root, Vector3(3.38, 8.12, -0.34), Vector3(2.9, 1.68, 2.62), leaves, Vector3.ZERO, 24, 12)
+	_sphere(root, Vector3(-1.2, 10.05, -0.78), Vector3(2.5, 1.48, 2.3), leaf_light, Vector3.ZERO, 22, 11)
+	_sphere(root, Vector3(1.92, 9.78, 0.7), Vector3(2.55, 1.5, 2.2), leaf_light, Vector3.ZERO, 22, 11)
+	_sphere(root, Vector3(-3.18, 9.1, -0.45), Vector3(1.58, 1.02, 1.48), leaf_light, Vector3.ZERO, 20, 10)
+	_sphere(root, Vector3(3.28, 9.0, 0.28), Vector3(1.55, 1.0, 1.43), leaf_light, Vector3.ZERO, 20, 10)
+	_sphere(root, Vector3(-4.28, 7.55, -0.55), Vector3(1.72, 1.08, 1.58), leaf_deep, Vector3.ZERO, 20, 10)
+	_sphere(root, Vector3(4.16, 7.5, 0.5), Vector3(1.68, 1.05, 1.52), leaf_deep, Vector3.ZERO, 20, 10)
+	_sphere(root, Vector3(-2.2, 10.15, 1.3), Vector3(1.46, 0.96, 1.4), leaf_light, Vector3.ZERO, 20, 10)
+	_sphere(root, Vector3(2.62, 10.0, -1.2), Vector3(1.5, 0.98, 1.35), leaf_light, Vector3.ZERO, 20, 10)
 	_collision_cylinder(root, Vector3(0, 3.45, 0), 1.46, 6.9)
 	return root
 
@@ -692,8 +724,66 @@ func _root(
 	root.name = root_name
 	root.position = position_value
 	root.scale = Vector3.ONE * scale_value
+	root.set_meta("visibility_range", _visibility_range_for_prop(root_name))
+	root.set_meta("cast_shadows", _prop_casts_shadows(root_name))
 	parent.add_child(root)
 	return root
+
+
+func _visibility_range_for_prop(root_name: String) -> float:
+	var normalized := root_name.to_lower()
+	for keyword in ["rock", "stone", "flower", "mushroom", "apple", "crate", "barrel"]:
+		if keyword in normalized:
+			return SMALL_PROP_VISIBILITY_RANGE
+	for keyword in ["tree", "hedge", "log", "fence"]:
+		if keyword in normalized:
+			return TREE_VISIBILITY_RANGE
+	for keyword in ["house", "school", "tower", "arch", "palace", "throne", "gate"]:
+		if keyword in normalized:
+			return LARGE_PROP_VISIBILITY_RANGE
+	return DEFAULT_PROP_VISIBILITY_RANGE
+
+
+func _prop_casts_shadows(root_name: String) -> bool:
+	var normalized := root_name.to_lower()
+	for keyword in ["rock", "stone", "flower", "mushroom", "apple"]:
+		if keyword in normalized:
+			return false
+	return true
+
+
+func _configure_geometry(instance: GeometryInstance3D, parent: Node3D) -> void:
+	var owner := parent
+	while is_instance_valid(owner) and not owner.has_meta("visibility_range"):
+		owner = owner.get_parent_node_3d()
+	if not is_instance_valid(owner):
+		return
+	var visibility_distance := float(owner.get_meta("visibility_range", DEFAULT_PROP_VISIBILITY_RANGE))
+	instance.visibility_range_end = visibility_distance
+	instance.visibility_range_end_margin = minf(18.0, visibility_distance * 0.18)
+	instance.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	if not bool(owner.get_meta("cast_shadows", true)):
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _prism(
+	parent: Node3D,
+	position_value: Vector3,
+	size: Vector3,
+	material_value: Material,
+	rotation_value := Vector3.ZERO
+) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	var mesh := PrismMesh.new()
+	mesh.size = size
+	mesh.left_to_right = 0.5
+	instance.mesh = mesh
+	instance.position = position_value
+	instance.rotation = rotation_value
+	instance.material_override = material_value
+	_configure_geometry(instance, parent)
+	parent.add_child(instance)
+	return instance
 
 
 func _box(
@@ -710,6 +800,7 @@ func _box(
 	instance.position = position_value
 	instance.rotation = rotation_value
 	instance.material_override = material_value
+	_configure_geometry(instance, parent)
 	parent.add_child(instance)
 	return instance
 
@@ -734,6 +825,7 @@ func _cylinder(
 	instance.position = position_value
 	instance.rotation = rotation_value
 	instance.material_override = material_value
+	_configure_geometry(instance, parent)
 	parent.add_child(instance)
 	return instance
 
@@ -743,19 +835,22 @@ func _sphere(
 	position_value: Vector3,
 	scale_value: Vector3,
 	material_value: Material,
-	rotation_value := Vector3.ZERO
+	rotation_value := Vector3.ZERO,
+	radial_segments := 16,
+	ring_count := 8
 ) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	var mesh := SphereMesh.new()
 	mesh.radius = 0.5
 	mesh.height = 1.0
-	mesh.radial_segments = 16
-	mesh.rings = 8
+	mesh.radial_segments = radial_segments
+	mesh.rings = ring_count
 	instance.mesh = mesh
 	instance.position = position_value
 	instance.scale = scale_value * 2.0
 	instance.rotation = rotation_value
 	instance.material_override = material_value
+	_configure_geometry(instance, parent)
 	parent.add_child(instance)
 	return instance
 
@@ -776,6 +871,7 @@ func _torus(
 	instance.mesh = mesh
 	instance.position = position_value
 	instance.material_override = material_value
+	_configure_geometry(instance, parent)
 	parent.add_child(instance)
 	return instance
 

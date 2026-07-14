@@ -47,6 +47,7 @@ var recovered_layout: Node3D
 var ground_material: StandardMaterial3D
 var school_gate: Node3D
 var school_gate_label: Label3D
+var school_boundary_barrier: StaticBody3D
 var gregor: Node3D
 var school_rats: Array[Node] = []
 var spawned_badge_challenges: Dictionary = {}
@@ -157,18 +158,18 @@ func _build_environment() -> void:
 	environment.background_energy_multiplier = 0.72
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_color = Color(0.46, 0.62, 0.8)
-	environment.ambient_light_energy = 0.55
+	environment.ambient_light_energy = 0.7
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment.tonemap_exposure = 1.0
 	environment.adjustment_enabled = true
 	environment.adjustment_brightness = 0.98
-	environment.adjustment_contrast = 1.2
+	environment.adjustment_contrast = 1.08
 	environment.adjustment_saturation = 1.08
 	environment.ssao_enabled = true
-	environment.ssao_radius = 2.1
-	environment.ssao_intensity = 2.2
-	environment.ssao_power = 1.25
+	environment.ssao_radius = 1.45
+	environment.ssao_intensity = 1.25
+	environment.ssao_power = 1.05
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.7
 	environment.glow_bloom = 0.12
@@ -188,14 +189,14 @@ func _build_environment() -> void:
 	sun.light_angular_distance = 1.05
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.58
-	sun.directional_shadow_max_distance = 220.0
+	sun.directional_shadow_max_distance = 120.0
 	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 
 	var sky_fill := DirectionalLight3D.new()
 	sky_fill.rotation_degrees = Vector3(-28.0, 144.0, 0.0)
 	sky_fill.light_color = Color(0.35, 0.55, 0.82)
-	sky_fill.light_energy = 0.2
+	sky_fill.light_energy = 0.32
 	sky_fill.shadow_enabled = false
 	add_child(sky_fill)
 
@@ -234,18 +235,36 @@ func _build_glade_base() -> void:
 	var path_material := _material(
 		Color(0.67, 0.42, 0.18), "res://assets/textures/glade_path.png", 0.09
 	)
+	var path_shoulder_material := _material(
+		Color(0.34, 0.37, 0.12), "res://assets/textures/glade_path.png", 0.075
+	)
+	var village_path_points := _authored_curve([
+		Vector3(-1.5, 0.055, 25), Vector3(1.5, 0.055, 16), Vector3(-1.0, 0.055, 5),
+		Vector3(2.2, 0.055, -7), Vector3(-1.4, 0.055, -20), Vector3(0, 0.055, -35),
+		Vector3(0, 0.055, -55),
+	])
+	terrain_factory.create_path_ribbon(
+		base_region,
+		"VillagePathShoulder",
+		village_path_points,
+		7.15 * WORLD_SPAN_SCALE,
+		path_shoulder_material,
+		8,
+		0.13
+	)
+	var village_path_surface := village_path_points.duplicate()
+	for index in range(village_path_surface.size()):
+		var path_point: Vector3 = village_path_surface[index]
+		path_point.y += 0.018
+		village_path_surface[index] = path_point
 	terrain_factory.create_path_ribbon(
 		base_region,
 		"VillagePath",
-		_authored_curve([
-			Vector3(-1.5, 0.06, 25), Vector3(1.5, 0.06, 16), Vector3(-1.0, 0.06, 5),
-			Vector3(2.2, 0.06, -7), Vector3(-1.4, 0.06, -20), Vector3(0, 0.06, -35),
-			Vector3(0, 0.06, -55),
-		]),
-		7.5 * WORLD_SPAN_SCALE,
+		village_path_surface,
+		6.05 * WORLD_SPAN_SCALE,
 		path_material,
-		7,
-		0.11
+		8,
+		0.135
 	)
 
 	var stone := _material(
@@ -679,6 +698,7 @@ func _build_gameplay_slice() -> void:
 	school_gate_label = _create_label(
 		base_region, "SCHOOL ROAD BLOCKED", Vector3(0, 4.0, -25.5), Color(1.0, 0.4, 0.2)
 	)
+	_build_school_boundary_barrier()
 	if GameState.get_quest_state(&"clear_school_road") == "active":
 		_spawn_gregor()
 
@@ -1560,10 +1580,15 @@ func _on_tiberius_defeated(enemy_id: StringName) -> void:
 
 
 func _on_badge_challenge_requested(badge_id: StringName) -> void:
+	if not GameState.get_story_flag(&"gregor_defeated"):
+		message_requested.emit("The academy trials remain sealed until Gregor is defeated.")
+		return
 	_spawn_badge_challenge(badge_id)
 
 
 func _spawn_badge_challenge(badge_id: StringName) -> void:
+	if not GameState.get_story_flag(&"gregor_defeated"):
+		return
 	var key := String(badge_id)
 	if spawned_badge_challenges.get(key, false):
 		return
@@ -1620,7 +1645,10 @@ func _on_badge_enemy_defeated(enemy_id: StringName) -> void:
 
 
 func _advance_school_badge(badge_id: StringName) -> void:
-	if GameState.get_quest_state(badge_id) != "active":
+	if (
+		not GameState.get_story_flag(&"gregor_defeated")
+		or GameState.get_quest_state(badge_id) != "active"
+	):
 		return
 	var target := int(GameState.SCHOOL_BADGE_TARGETS.get(String(badge_id), 1))
 	var progress := mini(target, GameState.get_quest_progress(badge_id) + 1)
@@ -1700,6 +1728,35 @@ func _apply_school_gate_state(open: bool) -> void:
 	for child in school_gate.get_children():
 		if child is CollisionShape3D:
 			child.disabled = open
+	if is_instance_valid(school_boundary_barrier):
+		school_boundary_barrier.visible = not open
+		for child in school_boundary_barrier.get_children():
+			if child is CollisionShape3D:
+				child.disabled = open
+
+
+func _build_school_boundary_barrier() -> void:
+	var shield_material := prop_factory.material(
+		"school_road_aura",
+		Color(0.08, 0.55, 0.82, 0.16),
+		"",
+		0.3,
+		Color(0.02, 0.22, 0.38)
+	)
+	shield_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shield_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shield_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var barrier := _create_box(
+		base_region,
+		"SchoolProgressionBarrier",
+		Vector3(0, 1.25, -30.2),
+		Vector3(190, 2.5, 1.1),
+		shield_material,
+		true
+	)
+	school_boundary_barrier = barrier as StaticBody3D
+	if is_instance_valid(school_boundary_barrier):
+		school_boundary_barrier.add_to_group("school_progression_barrier")
 
 
 func _build_attacked_overlay() -> void:

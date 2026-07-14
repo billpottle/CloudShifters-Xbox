@@ -7,19 +7,22 @@ const PAUSE_MENU_SCRIPT := preload("res://src/ui/pause_menu.gd")
 var status_panel: Control
 var objective_label: Label
 var interaction_panel: PanelContainer
-var interaction_label: Label
+var interaction_label: RichTextLabel
 var dialogue_panel: PanelContainer
 var dialogue_label: Label
 var toast_panel: PanelContainer
 var toast_label: Label
 var combat_help_panel: PanelContainer
-var combat_help_label: Label
+var combat_help_label: RichTextLabel
+var help_hint: RichTextLabel
 var minimap: Control
 var pause_menu: Control
 var bound_player: Node3D
 var bound_world: Node3D
 var message_serial := 0
 var toast_serial := 0
+var interaction_action_text := ""
+var combat_active := false
 
 
 func _ready() -> void:
@@ -32,9 +35,11 @@ func _ready() -> void:
 	_build_minimap()
 	_build_help_hint()
 	_build_pause_menu()
+	InputPrompts.mode_changed.connect(_on_input_mode_changed)
 	GameState.progression_changed.connect(_refresh_status)
 	GameState.quest_changed.connect(_update_quest)
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
+	_refresh_input_prompts()
 	_refresh_status()
 	_update_quest(&"help_lep", GameState.get_quest_state(&"help_lep"))
 
@@ -95,9 +100,12 @@ func _build_interaction_prompt() -> void:
 		"panel", _panel_style(Color(0.02, 0.05, 0.09, 0.84), Color(0.18, 0.62, 0.9, 0.9), 2)
 	)
 	add_child(interaction_panel)
-	interaction_label = Label.new()
-	interaction_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	interaction_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	interaction_label = RichTextLabel.new()
+	interaction_label.bbcode_enabled = true
+	interaction_label.fit_content = false
+	interaction_label.scroll_active = false
+	interaction_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	interaction_label.custom_minimum_size.y = 24
 	interaction_label.add_theme_font_size_override("font_size", 17)
 	interaction_label.add_theme_color_override("font_color", Color(0.8, 0.96, 1.0))
 	interaction_panel.add_child(interaction_label)
@@ -131,16 +139,18 @@ func _build_combat_help() -> void:
 	combat_help_panel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	combat_help_panel.offset_left = 18
 	combat_help_panel.offset_top = -54
-	combat_help_panel.offset_right = 382
+	combat_help_panel.offset_right = 548
 	combat_help_panel.offset_bottom = -18
 	combat_help_panel.add_theme_stylebox_override(
 		"panel", _panel_style(Color(0.018, 0.04, 0.065, 0.82), Color(0.15, 0.5, 0.72, 0.82), 1)
 	)
 	add_child(combat_help_panel)
-	combat_help_label = Label.new()
-	combat_help_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	combat_help_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	combat_help_label.text = "ATTACK  LMB / F / B     •     JUMP  SPACE / A"
+	combat_help_label = RichTextLabel.new()
+	combat_help_label.bbcode_enabled = true
+	combat_help_label.fit_content = false
+	combat_help_label.scroll_active = false
+	combat_help_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	combat_help_label.custom_minimum_size.y = 22
 	combat_help_label.add_theme_font_size_override("font_size", 13)
 	combat_help_label.add_theme_color_override("font_color", Color(0.78, 0.9, 0.97, 0.9))
 	combat_help_panel.add_child(combat_help_label)
@@ -158,19 +168,20 @@ func _build_minimap() -> void:
 
 
 func _build_help_hint() -> void:
-	var hint := Label.new()
-	hint.name = "StatsHelpHint"
-	hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	hint.offset_left = -145
-	hint.offset_top = -34
-	hint.offset_right = -18
-	hint.offset_bottom = -12
-	hint.text = "M / Esc  Menu"
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Color(0.84, 0.86, 0.9, 0.82))
-	_outline_label(hint, 3)
-	add_child(hint)
+	help_hint = RichTextLabel.new()
+	help_hint.name = "StatsHelpHint"
+	help_hint.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	help_hint.offset_left = -190
+	help_hint.offset_top = -42
+	help_hint.offset_right = -18
+	help_hint.offset_bottom = -12
+	help_hint.bbcode_enabled = true
+	help_hint.fit_content = false
+	help_hint.scroll_active = false
+	help_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	help_hint.add_theme_font_size_override("font_size", 12)
+	help_hint.add_theme_color_override("font_color", Color(0.84, 0.86, 0.9, 0.82))
+	add_child(help_hint)
 
 
 func _build_pause_menu() -> void:
@@ -231,18 +242,15 @@ func set_health(_current: int, _maximum: int) -> void:
 
 
 func set_interaction_prompt(prompt: String) -> void:
-	interaction_label.text = prompt
-	interaction_panel.visible = not prompt.is_empty()
+	interaction_action_text = prompt
+	_refresh_interaction_prompt()
 
 
 func set_combat_state(active: bool) -> void:
 	if not is_instance_valid(combat_help_panel):
 		return
-	combat_help_label.text = (
-		"COMBAT  •  ATTACK NOW:  LMB / F / B"
-		if active
-		else "ATTACK  LMB / F / B     •     JUMP  SPACE / A"
-	)
+	combat_active = active
+	_refresh_combat_help()
 	combat_help_label.add_theme_color_override(
 		"font_color", Color(1.0, 0.82, 0.38) if active else Color(0.78, 0.9, 0.97, 0.9)
 	)
@@ -254,6 +262,68 @@ func set_combat_state(active: bool) -> void:
 			2 if active else 1
 		)
 	)
+
+
+func _on_input_mode_changed(_using_controller: bool) -> void:
+	_refresh_input_prompts()
+
+
+func _refresh_input_prompts() -> void:
+	_refresh_interaction_prompt()
+	_refresh_combat_help()
+	if is_instance_valid(help_hint):
+		help_hint.text = (
+			"[right]%s  MENU[/right]" % _controller_icon("xbox_menu", 19)
+			if InputPrompts.using_controller
+			else "[right][b]M / ESC[/b]  MENU[/right]"
+		)
+
+
+func _refresh_interaction_prompt() -> void:
+	if not is_instance_valid(interaction_label):
+		return
+	interaction_panel.visible = not interaction_action_text.is_empty()
+	if interaction_action_text.is_empty():
+		interaction_label.text = ""
+		return
+	interaction_label.text = (
+		"[center]%s  %s[/center]" % [
+			_controller_icon("xbox_x", 24), interaction_action_text
+		]
+		if InputPrompts.using_controller
+		else "[center][b]E[/b]  %s[/center]" % interaction_action_text
+	)
+
+
+func _refresh_combat_help() -> void:
+	if not is_instance_valid(combat_help_label):
+		return
+	if InputPrompts.using_controller:
+		combat_help_label.text = (
+			"[center]COMBAT  •  %s  ATTACK NOW[/center]" % _controller_icon("xbox_b", 20)
+			if combat_active
+			else "[center]%s  ATTACK    •    %s  JUMP    •    %s  SPRINT[/center]" % [
+				_controller_icon("xbox_b", 20),
+				_controller_icon("xbox_a", 20),
+				_controller_icon("xbox_ls", 20),
+			]
+		)
+	else:
+		combat_help_label.text = (
+			"[center]COMBAT  •  [b]F / LMB[/b]  ATTACK NOW[/center]"
+			if combat_active
+			else (
+				"[center][b]F / LMB[/b]  ATTACK    •    [b]SPACE[/b]  JUMP"
+				+ "    •    [b]CTRL[/b]  SPRINT[/center]"
+			)
+		)
+
+
+func _controller_icon(asset_name: String, height: int) -> String:
+	var width := height
+	if asset_name == "xbox_rb":
+		width = int(round(height * 1.75))
+	return "[img=%dx%d]res://assets/ui/input/%s.svg[/img]" % [width, height, asset_name]
 
 
 func _refresh_status() -> void:

@@ -11,3 +11,7 @@ for the in-game medallion.
 
 `cadin_portrait.svg` and `cadin_portrait_v2.png` are retained visual-development
 iterations. The runtime uses only `cadin_portrait_canonical.png`.
+
+The `input/` folder contains compact vector prompt art for Xbox face, menu,
+bumper, and stick-click buttons. The HUD loads these assets inline so controller prompts retain
+the familiar green A, red B, and blue X color coding at every resolution.

@@ -110,12 +110,7 @@ func create_grass_field(
 	field.add_to_group("world_visual")
 	field.add_to_group("detailed_ground_cover")
 	field.position = center
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color.WHITE
-	material.roughness = 0.92
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
+	var material := _ground_cover_material(Color.WHITE, 0.028, 1.45)
 	var mesh := _grass_clump_mesh(material)
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -146,7 +141,8 @@ func create_grass_field(
 		)
 	field.multimesh = multimesh
 	field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	field.visibility_range_end = 170.0
+	field.visibility_range_end = 105.0
+	field.visibility_range_end_margin = 18.0
 	field.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	parent.add_child(field)
 	return field
@@ -167,12 +163,7 @@ func create_wildflower_field(
 	field.add_to_group("wildflower_field")
 	field.add_to_group("detailed_ground_cover")
 	field.position = center
-	var material := StandardMaterial3D.new()
-	material.albedo_color = Color.WHITE
-	material.roughness = 0.88
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
+	var material := _ground_cover_material(Color.WHITE, 0.018, 1.18)
 	var mesh := _wildflower_mesh(material, petal_color)
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -195,7 +186,8 @@ func create_wildflower_field(
 		multimesh.set_instance_color(index, Color(tint, tint, tint, 1.0))
 	field.multimesh = multimesh
 	field.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	field.visibility_range_end = 165.0
+	field.visibility_range_end = 90.0
+	field.visibility_range_end_margin = 16.0
 	field.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	parent.add_child(field)
 	return field
@@ -414,6 +406,9 @@ func create_ambient_motes(
 	mote_material.emission_energy_multiplier = 2.2
 	quad.material = mote_material
 	particles.draw_pass_1 = quad
+	particles.visibility_range_end = 125.0
+	particles.visibility_range_end_margin = 20.0
+	particles.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	parent.add_child(particles)
 	return particles
 
@@ -430,6 +425,36 @@ func _grass_clump_mesh(material: Material) -> ArrayMesh:
 		var height := 0.14 + float(index % 4) * 0.022
 		_add_grass_blade(surface, origin, right, lean, height, index)
 	return surface.commit()
+
+
+func _ground_cover_material(base_tint: Color, wind_strength: float, wind_speed: float) -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode cull_disabled, unshaded;
+
+uniform vec4 base_tint : source_color = vec4(1.0);
+uniform float wind_strength = 0.025;
+uniform float wind_speed = 1.4;
+
+void vertex() {
+	float world_phase = MODEL_MATRIX[3].x * 0.12 + MODEL_MATRIX[3].z * 0.09;
+	float tip_weight = smoothstep(0.015, 0.24, VERTEX.y);
+	float gust = sin(TIME * wind_speed + world_phase + VERTEX.y * 4.0);
+	VERTEX.x += gust * wind_strength * tip_weight;
+	VERTEX.z += cos(TIME * wind_speed * 0.73 + world_phase) * wind_strength * 0.55 * tip_weight;
+}
+
+void fragment() {
+	ALBEDO = COLOR.rgb * base_tint.rgb;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("base_tint", base_tint)
+	material.set_shader_parameter("wind_strength", wind_strength)
+	material.set_shader_parameter("wind_speed", wind_speed)
+	return material
 
 
 func _wildflower_mesh(material: Material, petal_color: Color) -> ArrayMesh:

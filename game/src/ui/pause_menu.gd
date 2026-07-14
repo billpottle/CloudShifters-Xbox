@@ -8,10 +8,12 @@ var previous_mouse_mode := Input.MOUSE_MODE_CAPTURED
 var selected_button := 0
 var action_buttons: Array[Button] = []
 var value_labels: Dictionary = {}
+var control_binding_labels: Dictionary = {}
 var health_bar: ProgressBar
 var aura_bar: ProgressBar
 var experience_bar: ProgressBar
 var feedback_label: Label
+var footer_keys: RichTextLabel
 
 
 func _ready() -> void:
@@ -19,6 +21,8 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_interface()
+	InputPrompts.mode_changed.connect(_on_input_mode_changed)
+	_refresh_control_prompts()
 	visible = false
 	GameState.progression_changed.connect(_refresh)
 
@@ -75,11 +79,15 @@ func menu_snapshot() -> Dictionary:
 			_action_has_joy_button(&"pause_menu", JOY_BUTTON_START)
 			and _action_has_joy_button(&"menu_confirm", JOY_BUTTON_A)
 			and _action_has_joy_button(&"menu_back", JOY_BUTTON_B)
+			and _action_has_joy_axis(&"menu_up", JOY_AXIS_LEFT_Y, -1.0)
+			and _action_has_joy_axis(&"menu_down", JOY_AXIS_LEFT_Y, 1.0)
 		),
+		"input_mode": "controller" if InputPrompts.using_controller else "keyboard_mouse",
 	}
 
 
 func _input(event: InputEvent) -> void:
+	InputPrompts.observe_event(event)
 	if event.is_action_pressed(&"pause_menu"):
 		toggle_menu()
 		get_viewport().set_input_as_handled()
@@ -112,9 +120,9 @@ func _build_interface() -> void:
 	shell.name = "StormforgedMenuShell"
 	shell.set_anchors_preset(Control.PRESET_CENTER)
 	shell.offset_left = -438
-	shell.offset_top = -294
+	shell.offset_top = -320
 	shell.offset_right = 438
-	shell.offset_bottom = 294
+	shell.offset_bottom = 320
 	shell.add_theme_stylebox_override(
 		"panel", _panel_style(Color(0.025, 0.055, 0.085, 0.985), Color(0.12, 0.7, 0.94), 3, 16)
 	)
@@ -173,8 +181,12 @@ func _build_interface() -> void:
 	feedback_label.add_theme_font_size_override("font_size", 13)
 	feedback_label.add_theme_color_override("font_color", Color(0.64, 0.78, 0.88))
 	footer.add_child(feedback_label)
-	var footer_keys := Label.new()
-	footer_keys.text = "W/S or ↑/↓ Navigate   •   E/Enter/A Select   •   Esc/B Back"
+	footer_keys = RichTextLabel.new()
+	footer_keys.bbcode_enabled = true
+	footer_keys.fit_content = false
+	footer_keys.scroll_active = false
+	footer_keys.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	footer_keys.custom_minimum_size = Vector2(490, 27)
 	footer_keys.add_theme_font_size_override("font_size", 12)
 	footer_keys.add_theme_color_override("font_color", Color(0.78, 0.88, 0.94))
 	footer.add_child(footer_keys)
@@ -229,19 +241,20 @@ func _build_controls_column() -> Control:
 		"panel", _panel_style(Color(0.012, 0.035, 0.06, 0.82), Color(0.08, 0.36, 0.55, 0.9), 1, 9)
 	)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 	var section := Label.new()
 	section.text = "FIELD CONTROLS"
 	section.add_theme_font_size_override("font_size", 15)
 	section.add_theme_color_override("font_color", Color(0.28, 0.82, 1.0))
 	column.add_child(section)
-	_add_control_row(column, "MOVE", "WASD / ARROWS  •  LEFT STICK")
-	_add_control_row(column, "CAMERA", "MOUSE  •  RIGHT STICK")
-	_add_control_row(column, "JUMP", "SPACE  •  A")
-	_add_control_row(column, "INTERACT", "E  •  X")
-	_add_control_row(column, "AURA STRIKE", "F / LEFT CLICK  •  B")
-	_add_control_row(column, "FLIGHT", "SHIFT  •  RIGHT BUMPER")
+	_add_control_row(column, "move", "MOVE")
+	_add_control_row(column, "camera", "CAMERA")
+	_add_control_row(column, "jump", "JUMP")
+	_add_control_row(column, "interact", "INTERACT")
+	_add_control_row(column, "attack", "AURA STRIKE")
+	_add_control_row(column, "sprint", "SPRINT")
+	_add_control_row(column, "flight", "FLIGHT")
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(spacer)
@@ -291,7 +304,7 @@ func _progress_row(parent: VBoxContainer, caption: String, color: Color, key: St
 	return bar
 
 
-func _add_control_row(parent: VBoxContainer, caption: String, binding: String) -> void:
+func _add_control_row(parent: VBoxContainer, key: String, caption: String) -> void:
 	var row := VBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)
 	var name_label := Label.new()
@@ -299,12 +312,58 @@ func _add_control_row(parent: VBoxContainer, caption: String, binding: String) -
 	name_label.add_theme_font_size_override("font_size", 11)
 	name_label.add_theme_color_override("font_color", Color(0.38, 0.75, 0.93))
 	row.add_child(name_label)
-	var binding_label := Label.new()
-	binding_label.text = binding
+	var binding_label := RichTextLabel.new()
+	binding_label.bbcode_enabled = true
+	binding_label.fit_content = false
+	binding_label.scroll_active = false
+	binding_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	binding_label.custom_minimum_size.y = 20
 	binding_label.add_theme_font_size_override("font_size", 13)
 	binding_label.add_theme_color_override("font_color", Color(0.9, 0.94, 0.98))
+	control_binding_labels[key] = binding_label
 	row.add_child(binding_label)
 	parent.add_child(row)
+
+
+func _on_input_mode_changed(using_controller: bool) -> void:
+	_refresh_control_prompts()
+	if using_controller and visible:
+		_focus_selected()
+
+
+func _refresh_control_prompts() -> void:
+	if control_binding_labels.is_empty():
+		return
+	if InputPrompts.using_controller:
+		control_binding_labels["move"].text = "[b]LEFT STICK[/b]"
+		control_binding_labels["camera"].text = "[b]RIGHT STICK[/b]"
+		control_binding_labels["jump"].text = _controller_icon("xbox_a", 20)
+		control_binding_labels["interact"].text = _controller_icon("xbox_x", 20)
+		control_binding_labels["attack"].text = _controller_icon("xbox_b", 20)
+		control_binding_labels["sprint"].text = _controller_icon("xbox_ls", 20)
+		control_binding_labels["flight"].text = _controller_icon("xbox_rb", 20)
+		footer_keys.text = "[right][b]LEFT STICK / D-PAD[/b] Navigate   •   %s Select   •   %s Back[/right]" % [
+			_controller_icon("xbox_a", 18), _controller_icon("xbox_b", 18)
+		]
+	else:
+		control_binding_labels["move"].text = "[b]WASD / ARROWS[/b]"
+		control_binding_labels["camera"].text = "[b]MOUSE[/b]"
+		control_binding_labels["jump"].text = "[b]SPACE[/b]"
+		control_binding_labels["interact"].text = "[b]E[/b]"
+		control_binding_labels["attack"].text = "[b]F / LEFT CLICK[/b]"
+		control_binding_labels["sprint"].text = "[b]CTRL[/b]"
+		control_binding_labels["flight"].text = "[b]SHIFT[/b]"
+		footer_keys.text = (
+			"[right][b]W/S or ↑/↓[/b] Navigate   •   [b]E/ENTER[/b] Select"
+			+ "   •   [b]ESC[/b] Back[/right]"
+		)
+
+
+func _controller_icon(asset_name: String, height: int) -> String:
+	var width := height
+	if asset_name == "xbox_rb":
+		width = int(round(height * 1.75))
+	return "[img=%dx%d]res://assets/ui/input/%s.svg[/img]" % [width, height, asset_name]
 
 
 func _add_action_button(parent: VBoxContainer, text: String, callback: Callable) -> void:
@@ -390,6 +449,17 @@ func _on_reset_camera_pressed() -> void:
 func _action_has_joy_button(action: StringName, button: JoyButton) -> bool:
 	for event in InputMap.action_get_events(action):
 		if event is InputEventJoypadButton and event.button_index == button:
+			return true
+	return false
+
+
+func _action_has_joy_axis(action: StringName, axis: JoyAxis, value: float) -> bool:
+	for event in InputMap.action_get_events(action):
+		if (
+			event is InputEventJoypadMotion
+			and event.axis == axis
+			and is_equal_approx(event.axis_value, value)
+		):
 			return true
 	return false
 

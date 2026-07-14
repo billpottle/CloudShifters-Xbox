@@ -83,12 +83,72 @@ func _run_smoke_test() -> void:
 	var attack_keyboard := _action_has_key(&"attack", KEY_F)
 	var attack_mouse := _action_has_mouse_button(&"attack", MOUSE_BUTTON_LEFT)
 	var attack_controller := _action_has_joy_button(&"attack", JOY_BUTTON_B)
+	var sprint_keyboard := _action_has_key(&"sprint", KEY_CTRL)
+	var sprint_controller := _action_has_joy_button(&"sprint", JOY_BUTTON_LEFT_STICK)
+	var menu_controller_stick := (
+		_action_has_joy_axis(&"menu_up", JOY_AXIS_LEFT_Y, -1.0)
+		and _action_has_joy_axis(&"menu_down", JOY_AXIS_LEFT_Y, 1.0)
+	)
+	InputPrompts.set_controller_mode(false)
+	var controller_mode_event := InputEventJoypadButton.new()
+	controller_mode_event.button_index = JOY_BUTTON_X
+	controller_mode_event.pressed = true
+	InputPrompts.observe_event(controller_mode_event)
+	var controller_mode_switches := InputPrompts.using_controller
+	var keyboard_mode_event := InputEventKey.new()
+	keyboard_mode_event.physical_keycode = KEY_W
+	keyboard_mode_event.pressed = true
+	InputPrompts.observe_event(keyboard_mode_event)
+	var keyboard_mode_switches := not InputPrompts.using_controller
+	var movement_start := player.global_position
+	var up_press := InputEventKey.new()
+	up_press.physical_keycode = KEY_UP
+	up_press.pressed = true
+	Input.parse_input_event(up_press)
+	for _frame in range(12):
+		await get_tree().physics_frame
+	var up_release := InputEventKey.new()
+	up_release.physical_keycode = KEY_UP
+	up_release.pressed = false
+	Input.parse_input_event(up_release)
+	var arrow_movement_distance := Vector2(
+		player.global_position.x, player.global_position.z
+	).distance_to(Vector2(movement_start.x, movement_start.z))
+	var arrow_key_moves_player := arrow_movement_distance > 0.2
+	player.global_position = movement_start
+	player.velocity = Vector3.ZERO
+	var sprint_press := InputEventKey.new()
+	sprint_press.physical_keycode = KEY_CTRL
+	sprint_press.pressed = true
+	Input.parse_input_event(up_press)
+	Input.parse_input_event(sprint_press)
+	for _frame in range(2):
+		await get_tree().physics_frame
+	var sprint_activates: bool = Input.is_action_pressed("sprint")
+	var sprint_release := InputEventKey.new()
+	sprint_release.physical_keycode = KEY_CTRL
+	sprint_release.pressed = false
+	Input.parse_input_event(up_release)
+	Input.parse_input_event(sprint_release)
+	player.global_position = movement_start
+	player.velocity = Vector3.ZERO
 	player.attack_cooldown = 0.0
 	var mouse_attack := InputEventMouseButton.new()
 	mouse_attack.button_index = MOUSE_BUTTON_LEFT
 	mouse_attack.pressed = true
 	player._unhandled_input(mouse_attack)
 	var left_click_triggers_attack: bool = player.attack_cooldown > 0.0
+	var mouse_attack_deals_damage := false
+	var attack_test_enemy := get_tree().get_first_node_in_group("enemy") as Node3D
+	if is_instance_valid(attack_test_enemy):
+		var attack_test_origin := player.global_position
+		var enemy_health_before := int(attack_test_enemy.get("health"))
+		player.global_position = attack_test_enemy.global_position + Vector3(0.0, 0.0, 1.6)
+		player.attack_cooldown = 0.0
+		player._unhandled_input(mouse_attack)
+		mouse_attack_deals_damage = int(attack_test_enemy.get("health")) < enemy_health_before
+		player.global_position = attack_test_origin
+		player.velocity = Vector3.ZERO
 	player.attack_cooldown = 0.0
 	GameState.set_player_health(int(GameState.player.get("max_health", 100)))
 	player.invulnerability_time = 0.0
@@ -173,7 +233,16 @@ func _run_smoke_test() -> void:
 		"attack_keyboard": attack_keyboard,
 		"attack_mouse": attack_mouse,
 		"attack_controller": attack_controller,
+		"sprint_keyboard": sprint_keyboard,
+		"sprint_controller": sprint_controller,
+		"sprint_activates": sprint_activates,
+		"sprint_speed": float(combat_state.get("sprint_speed", 0.0)),
+		"menu_controller_stick": menu_controller_stick,
+		"controller_mode_switches": controller_mode_switches,
+		"keyboard_mode_switches": keyboard_mode_switches,
+		"arrow_key_moves_player": arrow_key_moves_player,
 		"left_click_triggers_attack": left_click_triggers_attack,
+		"mouse_attack_deals_damage": mouse_attack_deals_damage,
 		"attack_range": float(combat_state.get("attack_range", 0.0)),
 		"hit_protection": hit_protection_works,
 		"death_recovery": death_recovery_works,
@@ -227,7 +296,16 @@ func _run_smoke_test() -> void:
 			and attack_keyboard
 			and attack_mouse
 			and attack_controller
+			and sprint_keyboard
+			and sprint_controller
+			and sprint_activates
+			and float(combat_state.get("sprint_speed", 0.0)) > float(combat_state.get("move_speed", 0.0))
+			and menu_controller_stick
+			and controller_mode_switches
+			and keyboard_mode_switches
+			and arrow_key_moves_player
 			and left_click_triggers_attack
+			and mouse_attack_deals_damage
 			and float(combat_state.get("attack_range", 0.0)) >= 3.2
 			and hit_protection_works
 			and death_recovery_works
@@ -281,6 +359,15 @@ func _terrain_probe(from_authored: Vector3, to_authored: Vector3) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
+func _school_barrier_probe() -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(
+		world.authored_to_world(Vector3(40, 1.25, -28.5)),
+		world.authored_to_world(Vector3(40, 1.25, -32.0))
+	)
+	query.collision_mask = 1
+	return get_world_3d().direct_space_state.intersect_ray(query)
+
+
 func _read_source_region_count() -> int:
 	var path := "res://data/runtime/recovered_layouts.json"
 	if not FileAccess.file_exists(path):
@@ -297,9 +384,48 @@ func _read_source_region_count() -> int:
 func _run_gameplay_smoke_test() -> void:
 	await get_tree().process_frame
 	GameState.new_game()
+	GameState.quests["fire_ball_badge"] = "complete"
+	GameState.quest_progress["fire_ball_badge"] = 3
+	GameState.story_flags["fire_ball_badge_earned"] = true
+	var invalid_save_write := GameState.save_game()
+	GameState.new_game()
+	var invalid_save_load := GameState.load_game()
+	var invalid_save_repaired := (
+		invalid_save_write == OK
+		and invalid_save_load == OK
+		and GameState.get_quest_state(&"fire_ball_badge") == "locked"
+		and GameState.get_quest_progress(&"fire_ball_badge") == 0
+		and GameState.get_school_badge_count() == 0
+		and not GameState.get_story_flag(&"fire_ball_badge_earned")
+	)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
 	var interactables := get_tree().get_nodes_in_group("interactable")
 	var enemies := get_tree().get_nodes_in_group("enemy")
-	var passed := not interactables.is_empty() and not enemies.is_empty()
+	var passed := invalid_save_repaired and not interactables.is_empty() and not enemies.is_empty()
+	var premature_badge_blocked := false
+	if passed:
+		var fire_station: Node
+		for station in get_tree().get_nodes_in_group("badge_station"):
+			if station.get("badge_id") == &"fire_ball_badge":
+				fire_station = station
+				break
+		if is_instance_valid(fire_station):
+			fire_station.interact(player)
+		world._spawn_badge_challenge(&"fire_ball_badge")
+		world._advance_school_badge(&"fire_ball_badge")
+		var locked_barrier_hit := _school_barrier_probe()
+		var locked_barrier_collider := locked_barrier_hit.get("collider") as Node
+		premature_badge_blocked = (
+			GameState.get_quest_state(&"fire_ball_badge") == "locked"
+			and GameState.get_quest_progress(&"fire_ball_badge") == 0
+			and GameState.get_school_badge_count() == 0
+			and is_instance_valid(world.school_boundary_barrier)
+			and world.school_boundary_barrier.visible
+			and not locked_barrier_hit.is_empty()
+			and is_instance_valid(locked_barrier_collider)
+			and locked_barrier_collider.is_in_group("school_progression_barrier")
+		)
+		passed = premature_badge_blocked
 	if passed:
 		interactables[0].interact(player)
 		passed = GameState.get_quest_state(&"help_lep") == "active"
@@ -322,11 +448,14 @@ func _run_gameplay_smoke_test() -> void:
 		passed = is_instance_valid(gregor_node)
 	if passed:
 		gregor_node.take_damage(1000)
+		await get_tree().physics_frame
 		passed = (
 			GameState.get_story_flag(&"gregor_defeated")
 			and GameState.get_quest_state(&"clear_school_road") == "complete"
 			and int(GameState.player.get("experience", 0)) == 150
 			and not world.school_gate.visible
+			and not world.school_boundary_barrier.visible
+			and _school_barrier_probe().is_empty()
 		)
 	var instructor: Node
 	var rats_spawned := 0
@@ -561,6 +690,8 @@ func _run_gameplay_smoke_test() -> void:
 		JSON.stringify(
 			{
 				"passed": passed,
+				"invalid_save_repaired": invalid_save_repaired,
+				"premature_badge_blocked": premature_badge_blocked,
 				"quest": GameState.get_quest_state(&"rat_badge"),
 				"experience": int(GameState.player.get("experience", 0)),
 				"level": int(GameState.player.get("level", 0)),
@@ -710,6 +841,8 @@ func _ensure_input_map() -> void:
 	_add_key_action("move_right", KEY_RIGHT)
 	_add_key_action("jump", KEY_SPACE)
 	_add_key_action("interact", KEY_E)
+	_add_key_action("sprint", KEY_CTRL)
+	_add_key_action("sprint", KEY_SHIFT)
 	_add_key_action("attack", KEY_F)
 	_add_key_action("attack", KEY_J)
 	_add_key_action("flight", KEY_SHIFT)
@@ -734,12 +867,15 @@ func _ensure_input_map() -> void:
 	_add_joy_axis("move_back", JOY_AXIS_LEFT_Y, 1.0)
 	_add_joy_button("jump", JOY_BUTTON_A)
 	_add_joy_button("interact", JOY_BUTTON_X)
+	_add_joy_button("sprint", JOY_BUTTON_LEFT_STICK)
 	_add_joy_button("attack", JOY_BUTTON_B)
 	_add_joy_button("flight", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_joy_button("camera_reset", JOY_BUTTON_RIGHT_STICK)
 	_add_joy_button("camera_zoom_in", JOY_BUTTON_DPAD_UP)
 	_add_joy_button("camera_zoom_out", JOY_BUTTON_DPAD_DOWN)
 	_add_joy_button("pause_menu", JOY_BUTTON_START)
+	_add_joy_axis("menu_up", JOY_AXIS_LEFT_Y, -1.0)
+	_add_joy_axis("menu_down", JOY_AXIS_LEFT_Y, 1.0)
 	_add_joy_button("menu_up", JOY_BUTTON_DPAD_UP)
 	_add_joy_button("menu_down", JOY_BUTTON_DPAD_DOWN)
 	_add_joy_button("menu_confirm", JOY_BUTTON_A)
@@ -798,5 +934,16 @@ func _action_has_mouse_button(action: StringName, button: MouseButton) -> bool:
 func _action_has_joy_button(action: StringName, button: JoyButton) -> bool:
 	for event in InputMap.action_get_events(action):
 		if event is InputEventJoypadButton and event.button_index == button:
+			return true
+	return false
+
+
+func _action_has_joy_axis(action: StringName, axis: JoyAxis, value: float) -> bool:
+	for event in InputMap.action_get_events(action):
+		if (
+			event is InputEventJoypadMotion
+			and event.axis == axis
+			and is_equal_approx(event.axis_value, value)
+		):
 			return true
 	return false
