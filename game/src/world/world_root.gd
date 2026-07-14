@@ -3,6 +3,7 @@ extends Node3D
 signal world_state_changed(attacked: bool)
 signal message_requested(message: String)
 signal region_changed(region_name: String)
+signal shop_requested
 
 const SOURCE_LAYOUT_ORIGIN := Vector3(30.0, 9.0, 30.0)
 const SOURCE_LAYOUT_SCALE := 1.1
@@ -30,6 +31,9 @@ const TIBERIUS_KEY_SCENE := preload("res://src/interaction/tiberius_key.tscn")
 const TIBERIUS_DOOR_SCENE := preload("res://src/interaction/tiberius_door.tscn")
 const SENTRY_EYE_SCENE := preload("res://src/interaction/sentry_eye.tscn")
 const TIBERIUS_SCENE := preload("res://src/combat/tiberius.tscn")
+const SHOPKEEPER_SCRIPT := preload("res://src/interaction/shopkeeper.gd")
+const CLOUD_WHEEL_PICKUP_SCRIPT := preload("res://src/interaction/cloud_wheel_pickup.gd")
+const CLOUD_WHEEL_SWITCH_SCRIPT := preload("res://src/interaction/cloud_wheel_switch.gd")
 const BADGE_CENTERS := {
 	"acorn_badge": Vector3(-34, 0, -64),
 	"wrath_egg_badge": Vector3(34, 0, -64),
@@ -39,6 +43,14 @@ const BADGE_CENTERS := {
 	"path_badge": Vector3(42, 0, -150),
 	"fire_ball_badge": Vector3(0, 0, -181),
 }
+const CLOUD_WHEEL_CENTER := Vector3(34, 0, -82)
+const CLOUD_WHEEL_STAGE_FLAGS: Array[StringName] = [
+	&"cloud_wheel_gale_key",
+	&"cloud_wheel_gale_switch",
+	&"cloud_wheel_storm_key",
+	&"cloud_wheel_storm_switch",
+	&"cloud_wheel_complete",
+]
 
 var current_region_name := "Glade"
 var base_region: Node3D
@@ -64,6 +76,10 @@ var tiberius_door: Node3D
 var tiberius: Node3D
 var world_environment: WorldEnvironment
 var sky_material: ProceduralSkyMaterial
+var cloud_wheel_visual: Node3D
+var cloud_wheel_gale_gate: Node3D
+var cloud_wheel_vault_gate: Node3D
+var cloud_wheel_fall_reset_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -93,6 +109,13 @@ func _ready() -> void:
 	GameState.quest_changed.connect(_on_quest_changed)
 
 
+func _process(delta: float) -> void:
+	if is_instance_valid(cloud_wheel_visual):
+		cloud_wheel_visual.rotation.z += delta * 0.16
+	cloud_wheel_fall_reset_cooldown = maxf(0.0, cloud_wheel_fall_reset_cooldown - delta)
+	_check_cloud_wheel_fall()
+
+
 func toggle_glade_state() -> void:
 	GameState.toggle_story_flag("glade_attacked")
 
@@ -115,6 +138,8 @@ func _on_story_flag_changed(flag_name: StringName, value: bool) -> void:
 		_spawn_tiberius_portal()
 	elif flag_name == &"tiberius_door_open" and value:
 		_spawn_tiberius()
+	elif String(flag_name).begins_with("cloud_wheel_"):
+		_update_cloud_wheel_gates()
 
 
 func _on_quest_changed(quest_id: StringName, state: String) -> void:
@@ -135,7 +160,7 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 func _apply_story_state(attacked: bool) -> void:
 	attacked_overlay.visible = attacked
 	ground_material.albedo_color = (
-		Color(0.14, 0.2, 0.1) if attacked else Color(0.18, 0.48, 0.09)
+		Color(0.14, 0.2, 0.1) if attacked else Color(0.58, 0.78, 0.48)
 	)
 	world_state_changed.emit(attacked)
 
@@ -203,7 +228,9 @@ func _build_environment() -> void:
 
 func _build_glade_base() -> void:
 	ground_material = _material(
-		Color(0.18, 0.48, 0.09), "res://assets/textures/glade_grass.png", 0.065
+		Color(0.58, 0.78, 0.48),
+		"res://assets/textures/glade_meadow_painted_v1.png",
+		0.05
 	)
 	terrain_factory.create_heightfield(
 		base_region,
@@ -586,6 +613,14 @@ func _build_glade_landmarks() -> void:
 		)
 		log.rotation.y = float(log_definition[1])
 
+	var forest_campfire := prop_factory.create_campfire(
+		base_region,
+		"ForestCampfire",
+		_glade_grounded_position(Vector3(27.0, 0, 7.5), 0.02),
+		0.88
+	)
+	forest_campfire.rotation.y = -0.34
+
 	var waterfall_stone := _material(
 		Color(0.22, 0.3, 0.32), "res://assets/textures/castle_stone.png", 0.24
 	)
@@ -699,8 +734,46 @@ func _build_gameplay_slice() -> void:
 		base_region, "SCHOOL ROAD BLOCKED", Vector3(0, 4.0, -25.5), Color(1.0, 0.4, 0.2)
 	)
 	_build_school_boundary_barrier()
+	_build_village_weapon_shop()
 	if GameState.get_quest_state(&"clear_school_road") == "active":
 		_spawn_gregor()
+
+
+func _build_village_weapon_shop() -> void:
+	var timber := _material(
+		Color(0.25, 0.11, 0.045), "res://assets/textures/dark_timber.png", 0.42
+	)
+	var metal := _material(Color(0.62, 0.72, 0.8))
+	var awning := _material(Color(0.035, 0.25, 0.52))
+	_create_box(base_region, "ArmoryCounter", Vector3(-10, 1.0, 16.3), Vector3(8, 2, 2.2), timber)
+	_create_box(base_region, "ArmoryAwning", Vector3(-10, 3.6, 16.6), Vector3(10, 0.32, 5.2), awning, false)
+	for post_x in [-14.4, -5.6]:
+		_create_box(base_region, "ArmoryPost_%s" % post_x, Vector3(post_x, 1.8, 18.6), Vector3(0.35, 3.6, 0.35), timber)
+	for index in range(4):
+		var display_x := -13.0 + float(index) * 2.0
+		_create_box(
+			base_region,
+			"ArmoryBlade_%02d" % index,
+			Vector3(display_x, 2.2, 15.05),
+			Vector3(0.18, 2.25, 0.12),
+			metal,
+			false
+		)
+		_create_box(
+			base_region,
+			"ArmoryGuard_%02d" % index,
+			Vector3(display_x, 1.2, 15.05),
+			Vector3(0.8, 0.16, 0.18),
+			_material(Color(0.9, 0.57, 0.08)),
+			false
+		)
+	prop_factory.create_crate(base_region, "ArmoryStockCrate", _world_position(Vector3(-15, 0, 16)), 0.9)
+	prop_factory.create_barrel(base_region, "ArmoryCoinBarrel", _world_position(Vector3(-5, 0, 16)), 0.9)
+	var shopkeeper = SHOPKEEPER_SCRIPT.new()
+	shopkeeper.position = _glade_grounded_position(Vector3(-10, 0, 14.9))
+	shopkeeper.message_requested.connect(message_requested.emit)
+	shopkeeper.shop_requested.connect(shop_requested.emit)
+	add_child(shopkeeper)
 
 
 func _build_school_region() -> void:
@@ -934,15 +1007,7 @@ func _build_school_challenge_districts() -> void:
 			_world_position(Vector3(-48 + float((index * 9) % 29), 0, -84 + float((index * 13) % 34))),
 			0.72 + float(index % 3) * 0.12
 		)
-	for index in range(12):
-		var row := index / 4
-		var column := index % 4
-		prop_factory.create_cloud(
-			base_region,
-			"CloudMazeWall_%02d" % index,
-			_world_position(Vector3(23 + column * 7, 0.65 + (index % 2) * 0.35, -86 + row * 9)),
-			1.25
-		)
+	_build_cloud_wheel_puzzle()
 	for index in range(8):
 		prop_factory.create_fence(
 			base_region,
@@ -1005,6 +1070,280 @@ func _build_school_challenge_districts() -> void:
 	_create_label(base_region, "UNDER-LAKE CAVE", Vector3(46, 7, -92), Color(0.7, 0.84, 1.0))
 
 
+func _build_cloud_wheel_puzzle() -> void:
+	var center := CLOUD_WHEEL_CENTER
+	_build_cloud_wheel_monument(center)
+	var platform_definitions := [
+		# Entry ramp: three deliberate jumps lift the player off the academy lawn.
+		[Vector3(34, 0.8, -69.5), 1.05],
+		[Vector3(34, 1.75, -72.8), 0.9],
+		[Vector3(31.5, 2.6, -76.0), 0.82],
+		# Outer wheel ring. Alternating heights force jumping instead of flat walking.
+		[Vector3(27.0, 3.0, -72.5), 0.82],
+		[Vector3(22.0, 3.65, -75.0), 0.76],
+		[Vector3(18.7, 4.25, -79.0), 0.72],
+		[Vector3(18.0, 4.8, -83.0), 0.72],
+		[Vector3(19.5, 4.0, -88.0), 0.76],
+		[Vector3(23.5, 3.35, -91.5), 0.8],
+		[Vector3(28.5, 3.0, -93.5), 0.78],
+		[Vector3(39.5, 3.0, -93.5), 0.78],
+		[Vector3(45.0, 3.35, -91.0), 0.8],
+		[Vector3(49.0, 3.8, -87.0), 0.76],
+		[Vector3(50.0, 4.15, -82.5), 0.74],
+		[Vector3(48.0, 3.55, -77.5), 0.76],
+		[Vector3(43.5, 3.0, -74.0), 0.82],
+		[Vector3(38.0, 2.65, -72.5), 0.84],
+		# Gale-key spur and the switch landing on the opposite side.
+		[Vector3(15.7, 5.05, -84.5), 0.64],
+		[Vector3(52.5, 4.25, -83.0), 0.68],
+		# The gated upper spiral. Its 1.2–1.45 m rises require repeated climbing jumps.
+		[Vector3(34.0, 3.6, -95.0), 0.76],
+		[Vector3(30.8, 4.9, -97.2), 0.68],
+		[Vector3(31.2, 6.25, -101.0), 0.66],
+		[Vector3(35.0, 7.65, -103.0), 0.66],
+		[Vector3(39.0, 9.0, -101.0), 0.64],
+		[Vector3(38.0, 10.35, -97.0), 0.64],
+		[Vector3(34.5, 11.0, -99.7), 0.66],
+		[Vector3(29.0, 9.8, -98.0), 0.68],
+		# Descent to the locked heart chamber.
+		[Vector3(30.0, 8.7, -94.5), 0.66],
+		[Vector3(32.0, 7.55, -91.5), 0.68],
+		[Vector3(34.0, 6.65, -89.0), 0.72],
+		[Vector3(34.0, 6.65, -85.2), 1.1],
+	]
+	for index in range(platform_definitions.size()):
+		var definition: Array = platform_definitions[index]
+		prop_factory.create_cloud(
+			base_region,
+			"CloudWheelPlatform_%02d" % index,
+			_world_position(definition[0]),
+			float(definition[1])
+		)
+
+	cloud_wheel_gale_gate = prop_factory.create_portcullis(
+		base_region,
+		"CloudWheelGaleGate",
+		_world_position(Vector3(34, 3.25, -94.0)),
+		0.68
+	)
+	cloud_wheel_gale_gate.scale = Vector3(2.55, 0.72, 0.76)
+	cloud_wheel_vault_gate = prop_factory.create_portcullis(
+		base_region,
+		"CloudWheelVaultGate",
+		_world_position(Vector3(34, 6.55, -87.2)),
+		0.6
+	)
+	cloud_wheel_vault_gate.scale = Vector3(1.65, 0.7, 0.72)
+	_create_label(
+		base_region,
+		"THE CLOUD WHEEL\nKEYS AWAKEN SWITCHES  •  SWITCHES OPEN THE RINGS",
+		Vector3(34, 14.5, -82),
+		Color(0.56, 0.9, 1.0)
+	)
+
+	_add_cloud_wheel_pickup(
+		&"cloud_wheel_gale_key", &"", "GALE KEY", Vector3(15.7, 6.45, -84.5), false
+	)
+	_add_cloud_wheel_switch(
+		&"cloud_wheel_gale_switch",
+		&"cloud_wheel_gale_key",
+		"GALE SWITCH",
+		Vector3(52.5, 4.9, -83.0)
+	)
+	_add_cloud_wheel_pickup(
+		&"cloud_wheel_storm_key",
+		&"cloud_wheel_gale_switch",
+		"STORM KEY",
+		Vector3(34.5, 12.35, -99.7),
+		false
+	)
+	_add_cloud_wheel_switch(
+		&"cloud_wheel_storm_switch",
+		&"cloud_wheel_storm_key",
+		"STORM SWITCH",
+		Vector3(29.0, 10.5, -98.0)
+	)
+	_add_cloud_wheel_pickup(
+		&"cloud_wheel_complete",
+		&"cloud_wheel_storm_switch",
+		"WHEEL HEART",
+		Vector3(34, 8.0, -84.8),
+		true
+	)
+	_update_cloud_wheel_gates()
+
+
+func _build_cloud_wheel_monument(center: Vector3) -> void:
+	cloud_wheel_visual = Node3D.new()
+	cloud_wheel_visual.name = "CloudWheelMechanism"
+	cloud_wheel_visual.position = _world_position(center + Vector3(0, 8.2, 0.8))
+	cloud_wheel_visual.add_to_group("cloud_wheel_mechanism")
+	base_region.add_child(cloud_wheel_visual)
+	var ring_material := prop_factory.material(
+		"cloud_wheel_ring",
+		Color(0.2, 0.58, 0.82),
+		"",
+		0.3,
+		Color(0.04, 0.34, 0.72)
+	)
+	var gold_material := prop_factory.material(
+		"cloud_wheel_gold",
+		Color(0.94, 0.62, 0.12),
+		"",
+		0.3,
+		Color(0.5, 0.22, 0.015)
+	)
+	var ring := MeshInstance3D.new()
+	var ring_mesh := TorusMesh.new()
+	ring_mesh.inner_radius = 8.2
+	ring_mesh.outer_radius = 9.2
+	ring_mesh.rings = 32
+	ring_mesh.ring_segments = 8
+	ring.mesh = ring_mesh
+	ring.rotation.x = PI * 0.5
+	ring.material_override = ring_material
+	cloud_wheel_visual.add_child(ring)
+	for index in range(8):
+		var spoke := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.32, 15.8, 0.32)
+		spoke.mesh = mesh
+		spoke.rotation.z = TAU * float(index) / 8.0
+		spoke.material_override = gold_material if index % 2 == 0 else ring_material
+		cloud_wheel_visual.add_child(spoke)
+	var hub := MeshInstance3D.new()
+	var hub_mesh := SphereMesh.new()
+	hub_mesh.radius = 1.2
+	hub_mesh.height = 2.4
+	hub_mesh.radial_segments = 18
+	hub_mesh.rings = 9
+	hub.mesh = hub_mesh
+	hub.material_override = gold_material
+	cloud_wheel_visual.add_child(hub)
+
+
+func _add_cloud_wheel_pickup(
+	stage_flag: StringName,
+	prerequisite_flag: StringName,
+	item_name: String,
+	authored_position: Vector3,
+	final_heart: bool
+) -> void:
+	var pickup = CLOUD_WHEEL_PICKUP_SCRIPT.new()
+	pickup.stage_flag = stage_flag
+	pickup.prerequisite_flag = prerequisite_flag
+	pickup.item_name = item_name
+	pickup.final_heart = final_heart
+	pickup.position = _world_position(authored_position)
+	pickup.stage_collected.connect(_on_cloud_wheel_stage_completed)
+	pickup.message_requested.connect(message_requested.emit)
+	add_child(pickup)
+
+
+func _add_cloud_wheel_switch(
+	stage_flag: StringName,
+	prerequisite_flag: StringName,
+	switch_name: String,
+	authored_position: Vector3
+) -> void:
+	var wheel_switch = CLOUD_WHEEL_SWITCH_SCRIPT.new()
+	wheel_switch.stage_flag = stage_flag
+	wheel_switch.prerequisite_flag = prerequisite_flag
+	wheel_switch.switch_name = switch_name
+	wheel_switch.position = _world_position(authored_position)
+	wheel_switch.activated.connect(_on_cloud_wheel_stage_completed)
+	wheel_switch.message_requested.connect(message_requested.emit)
+	add_child(wheel_switch)
+
+
+func _on_cloud_wheel_stage_completed(stage_flag: StringName) -> void:
+	var progress := 0
+	for flag in CLOUD_WHEEL_STAGE_FLAGS:
+		progress += int(GameState.get_story_flag(flag))
+	GameState.set_quest_progress(&"wrath_egg_badge", progress)
+	_update_cloud_wheel_gates()
+	if stage_flag == &"cloud_wheel_complete":
+		if GameState.get_quest_state(&"wrath_egg_badge") == "active":
+			GameState.set_story_flag(&"wrath_egg_badge_earned", true)
+			GameState.set_quest_state(&"wrath_egg_badge", "complete")
+			GameState.add_gold(35)
+			GameState.add_experience(75)
+			message_requested.emit(
+				"Cloud Wheel solved! Both rings are aligned and the Wheel Heart is yours."
+			)
+		return
+	var stage_message := {
+		"cloud_wheel_gale_key": "Gale Key recovered. Reach the opposite spoke and trigger its switch.",
+		"cloud_wheel_gale_switch": "Gale ring unlocked. The upper spiral is open — climb it.",
+		"cloud_wheel_storm_key": "Storm Key recovered. Find the switch on the high outer spoke.",
+		"cloud_wheel_storm_switch": "Storm ring aligned. Descend through the open vault to the Wheel Heart.",
+	}
+	message_requested.emit(str(stage_message.get(String(stage_flag), "The Cloud Wheel shifts into place.")))
+
+
+func _update_cloud_wheel_gates() -> void:
+	_set_cloud_wheel_gate_open(
+		cloud_wheel_gale_gate, GameState.get_story_flag(&"cloud_wheel_gale_switch")
+	)
+	_set_cloud_wheel_gate_open(
+		cloud_wheel_vault_gate, GameState.get_story_flag(&"cloud_wheel_storm_switch")
+	)
+
+
+func _set_cloud_wheel_gate_open(gate: Node3D, open: bool) -> void:
+	if not is_instance_valid(gate):
+		return
+	gate.visible = not open
+	_set_collisions_disabled(gate, open)
+
+
+func _set_collisions_disabled(node: Node, disabled: bool) -> void:
+	for child in node.get_children():
+		if child is CollisionShape3D:
+			child.disabled = disabled
+		else:
+			_set_collisions_disabled(child, disabled)
+
+
+func _check_cloud_wheel_fall() -> void:
+	if (
+		cloud_wheel_fall_reset_cooldown > 0.0
+		or GameState.get_quest_state(&"wrath_egg_badge") != "active"
+	):
+		return
+	var player_node := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	if not is_instance_valid(player_node):
+		return
+	var west := _world_position(Vector3(14, 0, 0)).x
+	var east := _world_position(Vector3(54, 0, 0)).x
+	var north := _world_position(Vector3(0, 0, -105)).z
+	var south := _world_position(Vector3(0, 0, -69.2)).z
+	if (
+		player_node.global_position.x >= west
+		and player_node.global_position.x <= east
+		and player_node.global_position.z >= north
+		and player_node.global_position.z <= south
+		and player_node.global_position.y < 0.48
+	):
+		player_node.global_position = _world_position(Vector3(34, 4.0, -70.0))
+		player_node.velocity = Vector3.ZERO
+		cloud_wheel_fall_reset_cooldown = 1.25
+		message_requested.emit("The wheel's updraft catches your fall and returns you to the first spoke.")
+
+
+func cloud_wheel_summary() -> Dictionary:
+	return {
+		"mechanism": is_instance_valid(cloud_wheel_visual),
+		"platform_count": get_tree().get_nodes_in_group("cloud_terrain").filter(
+			func(node: Node) -> bool: return node.name.begins_with("CloudWheelPlatform")
+		).size(),
+		"stage_count": CLOUD_WHEEL_STAGE_FLAGS.size(),
+		"gale_gate": is_instance_valid(cloud_wheel_gale_gate),
+		"vault_gate": is_instance_valid(cloud_wheel_vault_gate),
+		"fall_reset": true,
+	}
+
+
 func _build_school_perimeter_landmarks() -> void:
 	var wall_material := _material(
 		Color(0.25, 0.31, 0.38), "res://assets/textures/castle_stone.png", 0.24
@@ -1063,7 +1402,7 @@ func _build_school_perimeter_landmarks() -> void:
 func _build_remaining_badge_stations() -> void:
 	var definitions := {
 		"acorn_badge": ["Acorn Instructor", "Collect all 9 red acorns. Watch out for the shooters."],
-		"wrath_egg_badge": ["Maze Instructor", "Navigate the cloud maze and find 10 purple Wrath Eggs."],
+		"wrath_egg_badge": ["Wheel Keeper", "Solve the Cloud Wheel: recover two keys, trigger their switches, climb the upper ring, and unlock the Wheel Heart."],
 		"monster_badge": ["Battle Instructor", "Battle your way to the trophy at the end."],
 		"cave_badge": ["Cave Instructor", "Find the cave and fight your way through to the trophy."],
 		"tower_badge": ["Tower Instructor", "Find your way to the trophy at the very top."],
@@ -1593,6 +1932,16 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 	if spawned_badge_challenges.get(key, false):
 		return
 	spawned_badge_challenges[key] = true
+	if key == "wrath_egg_badge":
+		var wheel_progress := 0
+		for flag in CLOUD_WHEEL_STAGE_FLAGS:
+			wheel_progress += int(GameState.get_story_flag(flag))
+		GameState.set_quest_progress(badge_id, wheel_progress)
+		_update_cloud_wheel_gates()
+		message_requested.emit(
+			"The Cloud Wheel awakens. First, jump the outer ring and recover the Gale Key."
+		)
+		return
 	var target := int(GameState.SCHOOL_BADGE_TARGETS.get(key, 1))
 	var remaining := maxi(0, target - GameState.get_quest_progress(badge_id))
 	var center: Vector3 = BADGE_CENTERS[key]
@@ -1621,7 +1970,7 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 func _badge_token_name(badge_id: String) -> String:
 	match badge_id:
 		"acorn_badge": return "Red Acorn"
-		"wrath_egg_badge": return "Wrath Egg"
+		"wrath_egg_badge": return "Cloud Wheel Stage"
 		"fire_ball_badge": return "Fire Ball"
 		_: return "Purple Trophy"
 
@@ -1656,6 +2005,7 @@ func _advance_school_badge(badge_id: StringName) -> void:
 	if progress >= target:
 		GameState.set_story_flag(StringName("%s_earned" % badge_id), true)
 		GameState.set_quest_state(badge_id, "complete")
+		GameState.add_gold(25)
 		GameState.add_experience(75)
 		message_requested.emit(
 			"Badge earned! TROPHIES ACTIVATED: %d / 8" % GameState.get_school_badge_count()

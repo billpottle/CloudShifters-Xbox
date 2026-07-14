@@ -1,0 +1,22 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/characters/caden_authored_visual.gd" id="1_controller"]
+[ext_resource type="PackedScene" path="res://assets/art/blender/cloud_shifter_hero.glb" id="2_caden"]
+[ext_resource type="PackedScene" path="res://src/characters/humanoid_visual.tscn" id="3_legacy"]
+
+[node name="Visuals" type="Node3D"]
+script = ExtResource("1_controller")
+
+[node name="CadenModel" parent="." instance=ExtResource("2_caden")]
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="LegacyWings" parent="." instance=ExtResource("3_legacy")]
+skin_color = Color(0.72, 0.43, 0.24, 1)
+hair_color = Color(0.055, 0.032, 0.03, 1)
+tunic_color = Color(0.78, 0.73, 0.62, 1)
+trouser_color = Color(0.025, 0.06, 0.15, 1)
+boot_color = Color(0.2, 0.095, 0.045, 1)
+accent_color = Color(0.25, 0.72, 0.22, 1)
+eye_color = Color(0.18, 0.31, 0.42, 1)
+has_armguard = true
+heroic_proportions = true

@@ -28,6 +28,7 @@ enemy_id = &"ins_kade"
 defeated_flag = &"has_wings"
 quest_to_complete = &"wings_final"
 experience_reward = 250
+gold_reward = 110
 defeat_message = "Master Tripharin: Cadin, congratulations! You have truly earned your WINGS!"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

@@ -3,18 +3,45 @@ extends Node
 signal story_flag_changed(flag_name: StringName, value: bool)
 signal progression_changed
 signal quest_changed(quest_id: StringName, state: String)
+signal level_increased(new_level: int, health_gain: int, aura_gain: int)
 
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 const SAVE_PATH := "user://cloud_shifters_save.json"
 const SCHOOL_BADGE_TARGETS := {
 	"rat_badge": 7,
 	"acorn_badge": 9,
-	"wrath_egg_badge": 10,
+	"wrath_egg_badge": 5,
 	"monster_badge": 5,
 	"cave_badge": 3,
 	"tower_badge": 1,
 	"path_badge": 1,
 	"fire_ball_badge": 3,
+}
+const WEAPON_CATALOG := {
+	"fists": {
+		"name": "Stormforged Fists",
+		"description": "Fast close-range punches that build Aura on every hit.",
+		"cost": 0,
+		"damage": 8,
+		"range": 2.35,
+		"cooldown": 0.34,
+	},
+	"basic_sword": {
+		"name": "Basic Sword",
+		"description": "The original shop sword: dependable reach and fifteen attack power.",
+		"cost": 10,
+		"damage": 15,
+		"range": 3.05,
+		"cooldown": 0.43,
+	},
+	"crystal_sword": {
+		"name": "Crystal Sword",
+		"description": "The original high-school shop blade, reforged around a luminous crystal core.",
+		"cost": 350,
+		"damage": 25,
+		"range": 3.55,
+		"cooldown": 0.5,
+	},
 }
 
 var story_flags: Dictionary = {
@@ -30,6 +57,11 @@ var story_flags: Dictionary = {
 	"tiberius_door_open": false,
 	"tiberius_defeated": false,
 	"campaign_complete": false,
+	"cloud_wheel_gale_key": false,
+	"cloud_wheel_gale_switch": false,
+	"cloud_wheel_storm_key": false,
+	"cloud_wheel_storm_switch": false,
+	"cloud_wheel_complete": false,
 }
 
 var quests: Dictionary = {
@@ -71,8 +103,9 @@ var player: Dictionary = {
 	"max_health": 100,
 	"aura": 10,
 	"max_aura": 10,
-	"gold": 0,
-	"inventory": [],
+	"gold": 20,
+	"inventory": ["fists"],
+	"equipped_weapon": "fists",
 }
 
 
@@ -95,6 +128,11 @@ func new_game() -> void:
 		"tiberius_door_open": false,
 		"tiberius_defeated": false,
 		"campaign_complete": false,
+		"cloud_wheel_gale_key": false,
+		"cloud_wheel_gale_switch": false,
+		"cloud_wheel_storm_key": false,
+		"cloud_wheel_storm_switch": false,
+		"cloud_wheel_complete": false,
 	}
 	quests = {
 		"help_lep": "not_started",
@@ -116,8 +154,9 @@ func new_game() -> void:
 		"max_health": 100,
 		"aura": 10,
 		"max_aura": 10,
-		"gold": 0,
-		"inventory": [],
+		"gold": 20,
+		"inventory": ["fists"],
+		"equipped_weapon": "fists",
 	}
 	for key in story_flags:
 		story_flag_changed.emit(StringName(key), bool(story_flags[key]))
@@ -198,9 +237,13 @@ func add_experience(amount: int) -> void:
 	player["experience"] = int(player.get("experience", 0)) + maxi(amount, 0)
 	var new_level := level_for_experience(int(player["experience"]))
 	player["level"] = new_level
+	var health_gain := 0
+	var aura_gain := 0
 	if new_level > old_level:
 		var new_max_health := maxi(old_max_health, max_health_for_level(new_level))
 		var new_max_aura := maxi(old_max_aura, max_aura_for_level(new_level))
+		health_gain = new_max_health - old_max_health
+		aura_gain = new_max_aura - old_max_aura
 		player["health"] = mini(
 			new_max_health,
 			int(player.get("health", old_max_health)) + new_max_health - old_max_health
@@ -212,6 +255,88 @@ func add_experience(amount: int) -> void:
 		)
 		player["max_aura"] = new_max_aura
 	progression_changed.emit()
+	if new_level > old_level:
+		level_increased.emit(new_level, health_gain, aura_gain)
+
+
+func add_gold(amount: int) -> int:
+	if amount <= 0:
+		return int(player.get("gold", 0))
+	player["gold"] = int(player.get("gold", 0)) + amount
+	progression_changed.emit()
+	return int(player["gold"])
+
+
+func add_aura(amount: int) -> int:
+	if amount <= 0:
+		return int(player.get("aura", 0))
+	player["aura"] = mini(
+		int(player.get("max_aura", 10)), int(player.get("aura", 0)) + amount
+	)
+	progression_changed.emit()
+	return int(player["aura"])
+
+
+func spend_aura(amount: int) -> bool:
+	var cost := maxi(0, amount)
+	var available := int(player.get("aura", 0))
+	if available < cost:
+		return false
+	player["aura"] = available - cost
+	progression_changed.emit()
+	return true
+
+
+func get_weapon_data(weapon_id: StringName) -> Dictionary:
+	return WEAPON_CATALOG.get(String(weapon_id), WEAPON_CATALOG["fists"])
+
+
+func get_equipped_weapon_id() -> StringName:
+	var weapon_id := str(player.get("equipped_weapon", "fists"))
+	if not WEAPON_CATALOG.has(weapon_id) or not owns_weapon(StringName(weapon_id)):
+		return &"fists"
+	return StringName(weapon_id)
+
+
+func get_equipped_weapon_data() -> Dictionary:
+	return get_weapon_data(get_equipped_weapon_id())
+
+
+func owns_weapon(weapon_id: StringName) -> bool:
+	return String(weapon_id) in player.get("inventory", [])
+
+
+func purchase_or_equip_weapon(weapon_id: StringName) -> Dictionary:
+	var key := String(weapon_id)
+	if not WEAPON_CATALOG.has(key):
+		return {"success": false, "message": "That weapon is not available."}
+	var definition: Dictionary = WEAPON_CATALOG[key]
+	if owns_weapon(weapon_id):
+		player["equipped_weapon"] = key
+		progression_changed.emit()
+		return {
+			"success": true,
+			"purchased": false,
+			"message": "%s equipped." % str(definition.get("name", key)),
+		}
+	var cost := int(definition.get("cost", 0))
+	var gold := int(player.get("gold", 0))
+	if gold < cost:
+		return {
+			"success": false,
+			"message": "You need %d more cloud coins." % (cost - gold),
+		}
+	player["gold"] = gold - cost
+	var inventory: Array = player.get("inventory", []).duplicate()
+	inventory.append(key)
+	player["inventory"] = inventory
+	player["equipped_weapon"] = key
+	progression_changed.emit()
+	return {
+		"success": true,
+		"purchased": true,
+		"message": "%s purchased and equipped!" % str(definition.get("name", key)),
+	}
 
 
 func experience_target_for_level(level: int) -> int:
@@ -296,6 +421,14 @@ func load_game() -> Error:
 	story_flags["tiberius_door_open"] = bool(story_flags.get("tiberius_door_open", false))
 	story_flags["tiberius_defeated"] = bool(story_flags.get("tiberius_defeated", false))
 	story_flags["campaign_complete"] = bool(story_flags.get("campaign_complete", false))
+	for cloud_wheel_flag in [
+		"cloud_wheel_gale_key",
+		"cloud_wheel_gale_switch",
+		"cloud_wheel_storm_key",
+		"cloud_wheel_storm_switch",
+		"cloud_wheel_complete",
+	]:
+		story_flags[cloud_wheel_flag] = bool(story_flags.get(cloud_wheel_flag, false))
 	quests = parsed.get(
 		"quests", {"help_lep": "not_started", "clear_school_road": "locked"}
 	).duplicate(true)
@@ -341,14 +474,46 @@ func _normalize_player_progression() -> void:
 		new_max_aura
 	)
 	player["gold"] = maxi(0, int(player.get("gold", 0)))
-	player["inventory"] = player.get("inventory", [])
+	var inventory: Array = player.get("inventory", []).duplicate()
+	if not "fists" in inventory:
+		inventory.push_front("fists")
+	for index in range(inventory.size() - 1, -1, -1):
+		if not WEAPON_CATALOG.has(str(inventory[index])):
+			inventory.remove_at(index)
+	player["inventory"] = inventory
+	var equipped_weapon := str(player.get("equipped_weapon", "fists"))
+	if not equipped_weapon in inventory:
+		equipped_weapon = "fists"
+	player["equipped_weapon"] = equipped_weapon
 
 
 func _enforce_progression_invariants() -> void:
 	if get_story_flag(&"gregor_defeated"):
 		quests["clear_school_road"] = "complete"
+		if get_quest_state(&"wrath_egg_badge") == "complete":
+			for flag in [
+				"cloud_wheel_gale_key",
+				"cloud_wheel_gale_switch",
+				"cloud_wheel_storm_key",
+				"cloud_wheel_storm_switch",
+				"cloud_wheel_complete",
+			]:
+				story_flags[flag] = true
+			quest_progress["wrath_egg_badge"] = SCHOOL_BADGE_TARGETS["wrath_egg_badge"]
+		elif not get_story_flag(&"cloud_wheel_gale_key"):
+			# Saves from the earlier pickup-only prototype cannot map partial egg
+			# counts onto the ordered key/switch puzzle, so restart this one trial.
+			quest_progress["wrath_egg_badge"] = 0
 		return
 	for badge_id in SCHOOL_BADGE_TARGETS:
 		quests[badge_id] = "locked"
 		quest_progress[badge_id] = 0
 		story_flags["%s_earned" % badge_id] = false
+	for flag in [
+		"cloud_wheel_gale_key",
+		"cloud_wheel_gale_switch",
+		"cloud_wheel_storm_key",
+		"cloud_wheel_storm_switch",
+		"cloud_wheel_complete",
+	]:
+		story_flags[flag] = false

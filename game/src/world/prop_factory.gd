@@ -1,10 +1,28 @@
 class_name PropFactory
 extends RefCounted
 
-const GRASS_TEXTURE := "res://assets/textures/glade_grass.png"
+const GRASS_TEXTURE := "res://assets/textures/glade_meadow_painted_v1.png"
+const BARK_TEXTURE := "res://assets/textures/glade_bark_painted_v1.png"
+const BOULDER_TEXTURE := "res://assets/textures/glade_boulder_painted_v1.png"
+const FOLIAGE_TEXTURE := "res://assets/textures/glade_foliage_painted_v1.png"
 const STONE_TEXTURE := "res://assets/textures/castle_stone.png"
 const WOOD_TEXTURE := "res://assets/textures/dark_timber.png"
 const SAND_TEXTURE := "res://assets/textures/tiberius_sand.png"
+const GLADE_TREE_YOUNG_SCENE: PackedScene = preload(
+	"res://assets/art/blender/environment/glade_tree_young.glb"
+)
+const GLADE_TREE_ANCIENT_SCENE: PackedScene = preload(
+	"res://assets/art/blender/environment/glade_tree_ancient.glb"
+)
+const GLADE_ROCK_SCENE: PackedScene = preload(
+	"res://assets/art/blender/environment/glade_rock_cluster.glb"
+)
+const GLADE_FALLEN_LOG_SCENE: PackedScene = preload(
+	"res://assets/art/blender/environment/glade_fallen_log.glb"
+)
+const GLADE_CAMPFIRE_SCENE: PackedScene = preload(
+	"res://assets/art/blender/environment/glade_campfire.glb"
+)
 const SMALL_PROP_VISIBILITY_RANGE := 82.0
 const TREE_VISIBILITY_RANGE := 125.0
 const DEFAULT_PROP_VISIBILITY_RANGE := 165.0
@@ -210,103 +228,24 @@ func create_school_tower(
 func create_tree(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
-	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var root := _authored_prop(
+		parent, prop_name, position_value, scale_value, GLADE_TREE_YOUNG_SCENE, true
+	)
 	root.add_to_group("detailed_tree")
-	var bark := material("glade_bark", Color(0.29, 0.15, 0.065), WOOD_TEXTURE, 0.52)
-	var bark_light := material("glade_bark_light", Color(0.46, 0.25, 0.09), WOOD_TEXTURE, 0.5)
-	var bark_shadow := material("glade_bark_shadow", Color(0.105, 0.045, 0.018), WOOD_TEXTURE, 0.44)
-	var leaves := material("glade_leaves", Color(0.075, 0.3, 0.055), GRASS_TEXTURE, 0.6)
-	var leaf_light := material("glade_leaf_light", Color(0.15, 0.46, 0.085), GRASS_TEXTURE, 0.58)
-	var leaf_shadow := material("glade_leaf_shadow", Color(0.025, 0.145, 0.038), GRASS_TEXTURE, 0.62)
-	_cylinder(root, Vector3(0, 2.35, 0), 0.5, 0.86, 4.7, bark, 14, Vector3(0.035, 0, -0.04))
-	for groove in [
-		[Vector3(0.48, 2.32, 0.17), 0.02],
-		[Vector3(-0.35, 2.18, 0.39), -0.055],
-		[Vector3(0.08, 2.5, -0.53), 0.04],
-	]:
-		_cylinder(root, groove[0], 0.02, 0.055, 3.7, bark_shadow, 8, Vector3(0, 0, float(groove[1])))
-	_sphere(root, Vector3(0.18, 2.72, 0.47), Vector3(0.2, 0.27, 0.075), bark_shadow, Vector3(-0.12, 0.22, 0))
-	_sphere(root, Vector3(0.18, 2.72, 0.505), Vector3(0.09, 0.13, 0.035), bark_light)
-	_cylinder(root, Vector3(-0.62, 4.35, 0), 0.2, 0.4, 3.2, bark_light, 11, Vector3(0, 0, -0.56))
-	_cylinder(root, Vector3(0.8, 4.15, 0.2), 0.18, 0.36, 3.0, bark, 11, Vector3(0.34, 0, 0.62))
-	_cylinder(root, Vector3(0.1, 4.75, -0.62), 0.15, 0.29, 2.45, bark_light, 10, Vector3(-0.58, 0.12, 0.08))
-	for root_definition in [
-		[Vector3(0.85, 0.28, 0), Vector3(1.55, 0.24, 0.42), Vector3(0, 0, PI * 0.5)],
-		[Vector3(-0.72, 0.24, 0.52), Vector3(1.38, 0.2, 0.34), Vector3(PI * 0.5, 0, PI * 0.38)],
-		[Vector3(-0.18, 0.22, -0.82), Vector3(1.42, 0.2, 0.32), Vector3(PI * 0.5, 0, 0.1)],
-	]:
-		var root_position: Vector3 = root_definition[0]
-		var root_size: Vector3 = root_definition[1]
-		var root_rotation: Vector3 = root_definition[2]
-		_cylinder(
-			root,
-			root_position,
-			0.08,
-			0.28,
-			root_size.x,
-			bark,
-			9,
-			root_rotation
-		)
-	# Layered, vertically rounded crowns avoid the flat "umbrella" silhouette of
-	# the early proxy trees while preserving Project Spark's bold shapes.
-	_sphere(root, Vector3(0, 6.25, 0), Vector3(2.55, 1.32, 2.28), leaves, Vector3.ZERO, 24, 12)
-	_sphere(root, Vector3(-1.92, 5.98, 0.16), Vector3(1.72, 1.08, 1.58), leaves, Vector3.ZERO, 22, 11)
-	_sphere(root, Vector3(1.9, 5.9, -0.18), Vector3(1.75, 1.12, 1.55), leaves, Vector3.ZERO, 22, 11)
-	_sphere(root, Vector3(-0.72, 7.1, -0.42), Vector3(1.5, 1.02, 1.4), leaf_light, Vector3.ZERO, 22, 11)
-	_sphere(root, Vector3(1.08, 6.92, 0.38), Vector3(1.6, 1.06, 1.34), leaf_light, Vector3.ZERO, 22, 11)
-	_sphere(root, Vector3(-2.62, 5.72, -0.48), Vector3(1.05, 0.76, 0.98), leaf_shadow, Vector3.ZERO, 18, 9)
-	_sphere(root, Vector3(2.52, 5.68, 0.42), Vector3(1.08, 0.78, 0.94), leaf_shadow, Vector3.ZERO, 18, 9)
-	_sphere(root, Vector3(-1.62, 7.18, 0.7), Vector3(0.94, 0.72, 0.88), leaf_light, Vector3.ZERO, 18, 9)
-	_sphere(root, Vector3(1.82, 7.05, -0.74), Vector3(0.98, 0.74, 0.84), leaf_light, Vector3.ZERO, 18, 9)
-	_sphere(root, Vector3(0.18, 7.48, 0.22), Vector3(1.08, 0.72, 1.0), leaf_light, Vector3.ZERO, 20, 10)
-	_collision_cylinder(root, Vector3(0, 2.35, 0), 0.9, 4.7)
+	_collision_cylinder(root, Vector3(0, 2.7, 0), 0.78, 5.4)
 	return root
 
 
 func create_ancient_tree(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
-	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var root := _authored_prop(
+		parent, prop_name, position_value, scale_value, GLADE_TREE_ANCIENT_SCENE, true
+	)
 	root.add_to_group("world_visual")
 	root.add_to_group("ancient_tree")
 	root.add_to_group("detailed_tree")
-	var bark := material("ancient_bark", Color(0.3, 0.13, 0.038), WOOD_TEXTURE, 0.46)
-	var bark_ridge := material("ancient_bark_ridge", Color(0.5, 0.22, 0.06), WOOD_TEXTURE, 0.43)
-	var bark_cleft := material("ancient_bark_cleft", Color(0.075, 0.02, 0.008), WOOD_TEXTURE, 0.38)
-	var leaves := material("ancient_leaves", Color(0.065, 0.29, 0.05), GRASS_TEXTURE, 0.54)
-	var leaf_light := material("ancient_leaf_light", Color(0.16, 0.47, 0.085), GRASS_TEXTURE, 0.52)
-	var leaf_deep := material("ancient_leaf_deep", Color(0.018, 0.125, 0.032), GRASS_TEXTURE, 0.6)
-	_cylinder(root, Vector3(0, 3.45, 0), 0.86, 1.42, 6.9, bark, 16, Vector3(0.04, 0, -0.08))
-	for groove in [
-		[Vector3(0.8, 3.35, 0.28), 0.03],
-		[Vector3(-0.62, 3.15, 0.62), -0.045],
-		[Vector3(0.22, 3.55, -0.94), 0.07],
-		[Vector3(-0.94, 3.45, -0.12), -0.02],
-	]:
-		_cylinder(root, groove[0], 0.025, 0.075, 5.65, bark_cleft, 8, Vector3(0, 0, float(groove[1])))
-	_sphere(root, Vector3(-0.3, 4.25, 1.02), Vector3(0.31, 0.4, 0.105), bark_cleft, Vector3(0.08, -0.18, 0))
-	_sphere(root, Vector3(-0.3, 4.25, 1.07), Vector3(0.14, 0.19, 0.045), bark_ridge)
-	_cylinder(root, Vector3(-1.15, 6.05, 0.08), 0.34, 0.7, 4.7, bark_ridge, 12, Vector3(0, 0, -0.68))
-	_cylinder(root, Vector3(1.35, 5.85, -0.1), 0.32, 0.66, 4.5, bark, 12, Vector3(-0.08, 0, 0.7))
-	_cylinder(root, Vector3(0.15, 6.65, -1.15), 0.26, 0.52, 3.8, bark_ridge, 10, Vector3(-0.7, 0.2, 0.05))
-	_cylinder(root, Vector3(-0.05, 6.45, 1.1), 0.25, 0.5, 3.65, bark, 10, Vector3(0.7, -0.15, -0.04))
-	for angle in [0.0, 1.25, 2.5, 3.75, 5.0]:
-		var direction := Vector3(cos(angle), 0, sin(angle))
-		var root_rotation := Vector3(direction.z * PI * 0.5, angle, -direction.x * PI * 0.5)
-		_cylinder(root, direction * 1.05 + Vector3(0, 0.32, 0), 0.1, 0.38, 2.6, bark, 10, root_rotation)
-	_sphere(root, Vector3(0, 8.65, 0), Vector3(4.7, 2.15, 4.25), leaves, Vector3.ZERO, 26, 13)
-	_sphere(root, Vector3(-3.45, 8.18, 0.3), Vector3(2.95, 1.72, 2.68), leaves, Vector3.ZERO, 24, 12)
-	_sphere(root, Vector3(3.38, 8.12, -0.34), Vector3(2.9, 1.68, 2.62), leaves, Vector3.ZERO, 24, 12)
-	_sphere(root, Vector3(-1.2, 10.05, -0.78), Vector3(2.5, 1.48, 2.3), leaf_light, Vector3.ZERO, 22, 11)
-	_sphere(root, Vector3(1.92, 9.78, 0.7), Vector3(2.55, 1.5, 2.2), leaf_light, Vector3.ZERO, 22, 11)
-	_sphere(root, Vector3(-3.18, 9.1, -0.45), Vector3(1.58, 1.02, 1.48), leaf_light, Vector3.ZERO, 20, 10)
-	_sphere(root, Vector3(3.28, 9.0, 0.28), Vector3(1.55, 1.0, 1.43), leaf_light, Vector3.ZERO, 20, 10)
-	_sphere(root, Vector3(-4.28, 7.55, -0.55), Vector3(1.72, 1.08, 1.58), leaf_deep, Vector3.ZERO, 20, 10)
-	_sphere(root, Vector3(4.16, 7.5, 0.5), Vector3(1.68, 1.05, 1.52), leaf_deep, Vector3.ZERO, 20, 10)
-	_sphere(root, Vector3(-2.2, 10.15, 1.3), Vector3(1.46, 0.96, 1.4), leaf_light, Vector3.ZERO, 20, 10)
-	_sphere(root, Vector3(2.62, 10.0, -1.2), Vector3(1.5, 0.98, 1.35), leaf_light, Vector3.ZERO, 20, 10)
-	_collision_cylinder(root, Vector3(0, 3.45, 0), 1.46, 6.9)
+	_collision_cylinder(root, Vector3(0, 4.0, 0), 1.35, 8.0)
 	return root
 
 
@@ -368,35 +307,21 @@ func create_portcullis(
 func create_fallen_log(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
-	var root := _root(parent, prop_name, position_value, scale_value, true)
-	var bark := material("fallen_bark", Color(0.22, 0.095, 0.035), WOOD_TEXTURE, 0.48)
-	var cut := material("fallen_cut", Color(0.54, 0.3, 0.1), WOOD_TEXTURE, 0.42)
-	_cylinder(root, Vector3(0, 0.7, 0), 0.62, 0.72, 6.2, bark, 9, Vector3(0, 0, PI * 0.5))
-	_cylinder(root, Vector3(-3.12, 0.7, 0), 0.0, 0.58, 0.12, cut, 12, Vector3(0, 0, PI * 0.5))
-	for side in [-1.0, 1.0]:
-		_cylinder(root, Vector3(side * 1.5, 1.15, 0), 0.08, 0.2, 1.45, bark, 6, Vector3(0, 0, side * 0.72))
-	_collision_box(root, Vector3(0, 0.7, 0), Vector3(6.2, 1.35, 1.4))
+	var root := _authored_prop(
+		parent, prop_name, position_value, scale_value, GLADE_FALLEN_LOG_SCENE, true
+	)
+	_collision_box(root, Vector3(0, 0.7, 0), Vector3(6.3, 1.4, 1.55))
 	return root
 
 
 func create_rock(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:
-	var root := _root(parent, prop_name, position_value, scale_value, true)
+	var root := _authored_prop(
+		parent, prop_name, position_value, scale_value, GLADE_ROCK_SCENE, true
+	)
 	root.add_to_group("detailed_rock")
-	var stone := material("granite", Color(0.28, 0.35, 0.42), STONE_TEXTURE, 0.46)
-	var stone_light := material("granite_highlight", Color(0.43, 0.5, 0.56), STONE_TEXTURE, 0.42)
-	var stone_dark := material("granite_cleft", Color(0.095, 0.13, 0.17), STONE_TEXTURE, 0.38)
-	var lichen := material("granite_lichen", Color(0.35, 0.5, 0.16), GRASS_TEXTURE, 0.65)
-	_sphere(root, Vector3(0, 0.65, 0), Vector3(1.25, 0.75, 1.0), stone, Vector3(0.1, 0.35, -0.12))
-	_sphere(root, Vector3(0.62, 0.42, -0.35), Vector3(0.62, 0.48, 0.72), stone_dark, Vector3(-0.12, 0.22, 0.08))
-	_sphere(root, Vector3(-0.48, 0.75, 0.25), Vector3(0.65, 0.44, 0.57), stone_light, Vector3(0.18, -0.3, -0.08))
-	_sphere(root, Vector3(0.08, 1.03, -0.12), Vector3(0.58, 0.22, 0.52), stone_light, Vector3(-0.08, 0.2, 0.04))
-	_box(root, Vector3(-0.16, 0.78, 0.94), Vector3(0.055, 0.54, 0.035), stone_dark, Vector3(0, 0, -0.42))
-	_box(root, Vector3(0.18, 0.72, 0.97), Vector3(0.04, 0.35, 0.03), stone_dark, Vector3(0, 0, 0.5))
-	_sphere(root, Vector3(-0.35, 1.0, 0.28), Vector3(0.3, 0.035, 0.24), lichen, Vector3(0.08, 0, -0.08))
-	_sphere(root, Vector3(0.36, 0.83, 0.48), Vector3(0.2, 0.025, 0.16), lichen, Vector3(-0.15, 0.18, 0.05))
-	_collision_box(root, Vector3(0, 0.55, 0), Vector3(2.25, 1.1, 1.8))
+	_collision_box(root, Vector3(0, 0.65, 0), Vector3(2.45, 1.3, 2.0))
 	return root
 
 
@@ -602,18 +527,23 @@ func create_brazier(
 ) -> Node3D:
 	var root := _root(parent, prop_name, position_value, scale_value, true)
 	var metal := material("brazier_metal", Color(0.1, 0.08, 0.14))
-	var flame := material("brazier_flame", Color(1.0, 0.35, 0.04), "", 0.3, Color(1.0, 0.08, 0.01))
 	_cylinder(root, Vector3(0, 0.9, 0), 0.18, 0.35, 1.8, metal, 8)
 	_sphere(root, Vector3(0, 1.85, 0), Vector3(0.8, 0.24, 0.8), metal)
-	_sphere(root, Vector3(-0.18, 2.25, 0), Vector3(0.28, 0.65, 0.28), flame, Vector3(0, 0, -0.2))
-	_sphere(root, Vector3(0.22, 2.18, 0.08), Vector3(0.22, 0.52, 0.22), flame, Vector3(0, 0, 0.22))
-	var light := OmniLight3D.new()
-	light.position = Vector3(0, 2.2, 0)
-	light.light_color = Color(1.0, 0.24, 0.05)
-	light.light_energy = 2.5
-	light.omni_range = 10.0
-	root.add_child(light)
+	_add_fire_effect(root, Vector3(0, 1.9, 0), 0.62, 1.45, 2.5, 10.0)
 	_collision_cylinder(root, Vector3(0, 0.9, 0), 0.42, 1.8)
+	return root
+
+
+func create_campfire(
+	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+) -> Node3D:
+	var root := _authored_prop(
+		parent, prop_name, position_value, scale_value, GLADE_CAMPFIRE_SCENE, true
+	)
+	root.add_to_group("world_visual")
+	root.add_to_group("authored_fire")
+	_add_fire_effect(root, Vector3(0, 0.46, 0), 0.72, 1.7, 2.1, 8.5)
+	_collision_cylinder(root, Vector3(0, 0.27, 0), 1.15, 0.54)
 	return root
 
 
@@ -711,6 +641,184 @@ func _add_window_parts(parent: Node3D, center: Vector3, scale_value: float) -> v
 	_box(parent, center, Vector3(1.25, 1.2, 0.12) * scale_value, glass)
 	_box(parent, center, Vector3(0.12, 1.4, 0.2) * scale_value, frame)
 	_box(parent, center, Vector3(1.45, 0.12, 0.2) * scale_value, frame)
+
+
+func _authored_prop(
+	parent: Node3D,
+	root_name: String,
+	position_value: Vector3,
+	scale_value: float,
+	scene: PackedScene,
+	static_body: bool
+) -> Node3D:
+	var root := _root(parent, root_name, position_value, scale_value, static_body)
+	var art := scene.instantiate() as Node3D
+	art.name = "AuthoredArt"
+	root.add_child(art)
+	for candidate in art.find_children("*", "GeometryInstance3D", true, false):
+		var geometry := candidate as GeometryInstance3D
+		if is_instance_valid(geometry):
+			_configure_geometry(geometry, root)
+			_configure_authored_materials(geometry)
+	return root
+
+
+func _configure_authored_materials(geometry: GeometryInstance3D) -> void:
+	if geometry.mesh == null:
+		return
+	for surface_index in range(geometry.mesh.get_surface_count()):
+		var source := geometry.mesh.surface_get_material(surface_index) as StandardMaterial3D
+		if source == null:
+			continue
+		var source_name := source.resource_name.to_lower()
+		var replacement: StandardMaterial3D
+		if "leaf sunward" in source_name:
+			replacement = material(
+				"authored_leaf_sunward", Color(0.78, 0.96, 0.62), FOLIAGE_TEXTURE, 0.42
+			)
+		elif "leaf deep" in source_name:
+			replacement = material(
+				"authored_leaf_deep", Color(0.38, 0.58, 0.42), FOLIAGE_TEXTURE, 0.44
+			)
+		elif "leaf" in source_name:
+			replacement = material(
+				"authored_leaf", Color(0.56, 0.78, 0.5), FOLIAGE_TEXTURE, 0.43
+			)
+		elif "bark sunward" in source_name:
+			replacement = material(
+				"authored_bark_sunward", Color(0.9, 0.68, 0.44), BARK_TEXTURE, 0.46
+			)
+		elif "bark" in source_name:
+			replacement = material(
+				"authored_bark", Color(0.7, 0.48, 0.32), BARK_TEXTURE, 0.48
+			)
+		elif "stone sunward" in source_name:
+			replacement = material(
+				"authored_stone_sunward", Color(0.94, 0.97, 1.0), BOULDER_TEXTURE, 0.7
+			)
+		elif "stone cleft" in source_name:
+			replacement = material(
+				"authored_stone_cleft", Color(0.48, 0.56, 0.62), BOULDER_TEXTURE, 0.74
+			)
+		elif "stone" in source_name:
+			replacement = material(
+				"authored_stone", Color(0.75, 0.82, 0.88), BOULDER_TEXTURE, 0.72
+			)
+		elif "moss" in source_name:
+			replacement = material(
+				"authored_moss", Color(0.58, 0.72, 0.36), GRASS_TEXTURE, 0.58
+			)
+		if replacement != null:
+			if "leaf" in source_name:
+				replacement.cull_mode = BaseMaterial3D.CULL_DISABLED
+			geometry.set_surface_override_material(surface_index, replacement)
+
+
+func _add_fire_effect(
+	parent: Node3D,
+	base_position: Vector3,
+	radius: float,
+	height: float,
+	light_energy: float,
+	light_range: float
+) -> void:
+	var effect := Node3D.new()
+	effect.name = "LivingFire"
+	effect.position = base_position
+	effect.add_to_group("animated_fire")
+	parent.add_child(effect)
+
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, unshaded, depth_draw_never;
+
+uniform vec4 core_color : source_color = vec4(1.0, 0.88, 0.22, 1.0);
+uniform vec4 edge_color : source_color = vec4(1.0, 0.12, 0.012, 1.0);
+
+void vertex() {
+	float tip_weight = 1.0 - UV.y;
+	float sway = sin(TIME * 5.2 + UV.y * 7.0) * 0.08;
+	sway += sin(TIME * 8.7 + UV.y * 3.0) * 0.025;
+	VERTEX.x += sway * tip_weight;
+	VERTEX.y *= 0.94 + sin(TIME * 6.4 + UV.x * 4.0) * 0.035;
+}
+
+void fragment() {
+	float width = mix(0.07, 0.48, UV.y);
+	float sideways = abs(UV.x - 0.5);
+	float silhouette = 1.0 - smoothstep(width * 0.72, width, sideways);
+	float top_fade = smoothstep(0.0, 0.09, UV.y);
+	float base_fade = 1.0 - smoothstep(0.84, 1.0, UV.y);
+	float lick = sin(UV.y * 19.0 - TIME * 8.0 + UV.x * 11.0) * 0.07;
+	float alpha = silhouette * top_fade * base_fade * (0.88 + lick);
+	float heat = clamp(UV.y * 0.72 + sideways * 1.25, 0.0, 1.0);
+	vec3 fire_color = mix(core_color.rgb, edge_color.rgb, heat);
+	ALBEDO = fire_color;
+	EMISSION = fire_color * 1.85;
+	ALPHA = alpha;
+}
+"""
+	var flame_material := ShaderMaterial.new()
+	flame_material.shader = shader
+	for index in range(3):
+		var flame := MeshInstance3D.new()
+		flame.name = "FlameSheet_%02d" % index
+		var quad := QuadMesh.new()
+		quad.size = Vector2(radius * 2.0, height)
+		quad.material = flame_material
+		flame.mesh = quad
+		flame.position.y = height * 0.5
+		flame.rotation.y = float(index) * PI / 3.0
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.visibility_range_end = 92.0
+		flame.visibility_range_end_margin = 14.0
+		flame.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		effect.add_child(flame)
+
+	var sparks := GPUParticles3D.new()
+	sparks.name = "RisingEmbers"
+	sparks.amount = 22
+	sparks.lifetime = 1.35
+	sparks.randomness = 0.72
+	sparks.visibility_aabb = AABB(Vector3(-1.2, 0, -1.2), Vector3(2.4, height * 3.2, 2.4))
+	var process := ParticleProcessMaterial.new()
+	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius = radius * 0.45
+	process.direction = Vector3.UP
+	process.spread = 24.0
+	process.initial_velocity_min = 0.8
+	process.initial_velocity_max = 2.1
+	process.gravity = Vector3(0.12, 0.42, -0.08)
+	process.scale_min = 0.45
+	process.scale_max = 1.3
+	process.color = Color(1.0, 0.28, 0.025, 0.9)
+	sparks.process_material = process
+	var spark_mesh := QuadMesh.new()
+	spark_mesh.size = Vector2.ONE * maxf(0.035, radius * 0.07)
+	var spark_material := StandardMaterial3D.new()
+	spark_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	spark_material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	spark_material.albedo_color = Color(1.0, 0.38, 0.03, 0.92)
+	spark_material.emission_enabled = true
+	spark_material.emission = Color(1.0, 0.12, 0.01)
+	spark_material.emission_energy_multiplier = 3.0
+	spark_mesh.material = spark_material
+	sparks.draw_pass_1 = spark_mesh
+	sparks.visibility_range_end = 72.0
+	sparks.visibility_range_end_margin = 12.0
+	sparks.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	effect.add_child(sparks)
+
+	var light := OmniLight3D.new()
+	light.name = "FireGlow"
+	light.position = Vector3(0, height * 0.62, 0)
+	light.light_color = Color(1.0, 0.25, 0.045)
+	light.light_energy = light_energy
+	light.omni_range = light_range
+	light.shadow_enabled = false
+	effect.add_child(light)
 
 
 func _root(

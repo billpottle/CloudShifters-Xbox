@@ -25,6 +25,7 @@ enemy_id = &"tiberius"
 defeated_flag = &"tiberius_defeated"
 quest_to_complete = &"defeat_tiberius"
 experience_reward = 600
+gold_reward = 200
 defeat_message = "Tiberius: No! How can this be? You are strong... but don't trust the Core."
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

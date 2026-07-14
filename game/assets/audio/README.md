@@ -12,13 +12,18 @@ Music states:
 - `glade_attacked`: tense village-defense loop.
 - `tiberius_territory`: dark alien-palace ambience.
 - `boss_showdown`: faster combat escalation.
+- `level_up_fanfare`: non-looping ascension music for the level-up screen.
 
-The `sfx` directory covers aura attacks, impacts, player damage, jumping,
-pickups, quest completion, portals, sentry alerts, gates, leveling, interaction,
-and locked objects. All assets are stereo OGG Vorbis at 32 kHz.
+The `sfx` directory covers regular and Aura attacks, impacts, player damage,
+jumping, coins, purchases, switches, pickups, quest completion, portals, sentry
+alerts, gates, leveling, interaction, and locked objects. All assets are stereo
+OGG Vorbis at 32 kHz.
 
 Regenerate the complete library with:
 
 ```sh
 python3 tools/generate_audio_assets.py
 ```
+
+Use `--additions-only` to regenerate only the fanfare and newer combat/economy
+effects without rewriting the existing soundtrack.

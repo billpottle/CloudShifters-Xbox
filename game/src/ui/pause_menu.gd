@@ -208,6 +208,8 @@ func _build_status_column() -> Control:
 	section.add_theme_color_override("font_color", Color(0.28, 0.82, 1.0))
 	column.add_child(section)
 	column.add_child(_value_row("level", "LEVEL"))
+	column.add_child(_value_row("gold", "CLOUD COINS"))
+	column.add_child(_value_row("weapon", "EQUIPPED"))
 	health_bar = _progress_row(column, "HEALTH", Color(0.9, 0.075, 0.11), "health")
 	aura_bar = _progress_row(column, "AURA", Color(0.05, 0.5, 1.0), "aura")
 	experience_bar = _progress_row(column, "EXPERIENCE", Color(0.16, 0.84, 0.54), "experience")
@@ -252,7 +254,8 @@ func _build_controls_column() -> Control:
 	_add_control_row(column, "camera", "CAMERA")
 	_add_control_row(column, "jump", "JUMP")
 	_add_control_row(column, "interact", "INTERACT")
-	_add_control_row(column, "attack", "AURA STRIKE")
+	_add_control_row(column, "attack", "REGULAR STRIKE")
+	_add_control_row(column, "aura_burst", "AURA BURST")
 	_add_control_row(column, "sprint", "SPRINT")
 	_add_control_row(column, "flight", "FLIGHT")
 	var spacer := Control.new()
@@ -339,7 +342,8 @@ func _refresh_control_prompts() -> void:
 		control_binding_labels["camera"].text = "[b]RIGHT STICK[/b]"
 		control_binding_labels["jump"].text = _controller_icon("xbox_a", 20)
 		control_binding_labels["interact"].text = _controller_icon("xbox_x", 20)
-		control_binding_labels["attack"].text = _controller_icon("xbox_b", 20)
+		control_binding_labels["attack"].text = "%s  REGULAR STRIKE" % _controller_icon("xbox_b", 20)
+		control_binding_labels["aura_burst"].text = "HOLD %s  THEN RELEASE" % _controller_icon("xbox_y", 20)
 		control_binding_labels["sprint"].text = _controller_icon("xbox_ls", 20)
 		control_binding_labels["flight"].text = _controller_icon("xbox_rb", 20)
 		footer_keys.text = "[right][b]LEFT STICK / D-PAD[/b] Navigate   •   %s Select   •   %s Back[/right]" % [
@@ -350,7 +354,8 @@ func _refresh_control_prompts() -> void:
 		control_binding_labels["camera"].text = "[b]MOUSE[/b]"
 		control_binding_labels["jump"].text = "[b]SPACE[/b]"
 		control_binding_labels["interact"].text = "[b]E[/b]"
-		control_binding_labels["attack"].text = "[b]F / LEFT CLICK[/b]"
+		control_binding_labels["attack"].text = "[b]F / LEFT CLICK[/b]  REGULAR STRIKE"
+		control_binding_labels["aura_burst"].text = "HOLD [b]G[/b]  THEN RELEASE"
 		control_binding_labels["sprint"].text = "[b]CTRL[/b]"
 		control_binding_labels["flight"].text = "[b]SHIFT[/b]"
 		footer_keys.text = (
@@ -404,6 +409,10 @@ func _refresh() -> void:
 	var experience := int(GameState.player.get("experience", 0))
 	var experience_target := GameState.experience_target_for_level(level)
 	value_labels["level"].text = "%02d" % level
+	value_labels["gold"].text = "%d" % int(GameState.player.get("gold", 0))
+	value_labels["weapon"].text = str(
+		GameState.get_equipped_weapon_data().get("name", "Stormforged Fists")
+	).to_upper()
 	value_labels["health"].text = "%d / %d" % [health, max_health]
 	value_labels["aura"].text = "%d / %d" % [aura, max_aura]
 	value_labels["experience"].text = "%d / %d" % [experience, experience_target]

@@ -28,6 +28,7 @@ enemy_id = &"cypher"
 defeated_flag = &"cypher_defeated"
 quest_to_complete = &"defeat_cypher"
 experience_reward = 300
+gold_reward = 90
 defeat_message = "Cypher: Tiberius was right... he will be anxious to meet you. The purple portal is open."
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]

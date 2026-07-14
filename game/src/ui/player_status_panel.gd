@@ -1,7 +1,7 @@
 extends Control
 class_name PlayerStatusPanel
 
-const PANEL_SIZE := Vector2(450, 145)
+const PANEL_SIZE := Vector2(450, 176)
 const PORTRAIT_TEXTURE := preload("res://assets/ui/cadin_portrait_canonical.png")
 
 const INK := Color(0.018, 0.035, 0.072, 0.97)
@@ -17,6 +17,8 @@ var max_health := 100
 var aura := 10
 var max_aura := 10
 var rescues := 0
+var gold := 0
+var weapon_name := "STORMFORGED FISTS"
 
 
 func _ready() -> void:
@@ -35,7 +37,9 @@ func set_stats(
 	max_health_value: int,
 	aura_value: int,
 	max_aura_value: int,
-	rescues_value: int
+	rescues_value: int,
+	gold_value: int,
+	weapon_name_value: String
 ) -> void:
 	level = maxi(1, level_value)
 	experience = maxi(0, experience_value)
@@ -45,6 +49,8 @@ func set_stats(
 	aura = clampi(aura_value, 0, maxi(1, max_aura_value))
 	max_aura = maxi(1, max_aura_value)
 	rescues = maxi(0, rescues_value)
+	gold = maxi(0, gold_value)
+	weapon_name = weapon_name_value.to_upper()
 	queue_redraw()
 
 
@@ -58,6 +64,8 @@ func status_snapshot() -> Dictionary:
 		"aura": aura,
 		"max_aura": max_aura,
 		"rescues": rescues,
+		"gold": gold,
+		"weapon": weapon_name,
 		"layered": true,
 		"visual_style": "stormforged_v3",
 	}
@@ -97,7 +105,23 @@ func _draw() -> void:
 		false
 	)
 	_draw_header()
+	_draw_equipment_strip()
 	_draw_portrait_medallion()
+
+
+func _draw_equipment_strip() -> void:
+	var plate := PackedVector2Array([
+		Vector2(118, 140), Vector2(425, 140), Vector2(442, 154),
+		Vector2(425, 171), Vector2(118, 171), Vector2(105, 155),
+	])
+	draw_colored_polygon(_offset_polygon(plate, Vector2(2, 3)), Color(0, 0, 0, 0.36))
+	draw_colored_polygon(plate, Color(0.025, 0.08, 0.14, 0.94))
+	draw_polyline(_closed(plate), Color(0.2, 0.62, 0.86, 0.75), 1.5, true)
+	draw_circle(Vector2(128, 155), 9.0, Color(0.96, 0.69, 0.12))
+	draw_circle(Vector2(128, 155), 5.8, Color(0.52, 0.25, 0.035))
+	_draw_text(str(gold), Vector2(143, 161), 16, Color(1.0, 0.84, 0.37))
+	_draw_text("EQUIPPED", Vector2(214, 151), 8, Color(0.42, 0.76, 0.94))
+	_draw_right_text(weapon_name, Vector2(424, 166), 13, Color(0.92, 0.96, 1.0))
 
 
 func _draw_soft_shadow() -> void:

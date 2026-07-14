@@ -46,6 +46,7 @@ detection_range = 9.0
 attack_range = 1.25
 damage = 5
 enemy_id = &"school_rat"
+gold_reward = 4
 defeated_flag = &""
 defeat_message = ""
 

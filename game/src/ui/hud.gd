@@ -3,6 +3,8 @@ extends CanvasLayer
 const STATUS_PANEL_SCRIPT := preload("res://src/ui/player_status_panel.gd")
 const MINIMAP_SCRIPT := preload("res://src/ui/minimap.gd")
 const PAUSE_MENU_SCRIPT := preload("res://src/ui/pause_menu.gd")
+const LEVEL_UP_OVERLAY_SCRIPT := preload("res://src/ui/level_up_overlay.gd")
+const SHOP_MENU_SCRIPT := preload("res://src/ui/shop_menu.gd")
 
 var status_panel: Control
 var objective_label: Label
@@ -17,12 +19,16 @@ var combat_help_label: RichTextLabel
 var help_hint: RichTextLabel
 var minimap: Control
 var pause_menu: Control
+var level_up_overlay: Control
+var shop_menu: Control
 var bound_player: Node3D
 var bound_world: Node3D
 var message_serial := 0
 var toast_serial := 0
 var interaction_action_text := ""
 var combat_active := false
+var aura_charging := false
+var aura_charge_portion := 0.0
 
 
 func _ready() -> void:
@@ -34,9 +40,12 @@ func _ready() -> void:
 	_build_combat_help()
 	_build_minimap()
 	_build_help_hint()
+	_build_shop_menu()
 	_build_pause_menu()
+	_build_level_up_overlay()
 	InputPrompts.mode_changed.connect(_on_input_mode_changed)
 	GameState.progression_changed.connect(_refresh_status)
+	GameState.level_increased.connect(_on_level_increased)
 	GameState.quest_changed.connect(_update_quest)
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
 	_refresh_input_prompts()
@@ -191,6 +200,28 @@ func _build_pause_menu() -> void:
 	_bind_pause_menu()
 
 
+func _build_shop_menu() -> void:
+	shop_menu = SHOP_MENU_SCRIPT.new()
+	shop_menu.name = "ShopMenu"
+	add_child(shop_menu)
+
+
+func open_shop() -> void:
+	if is_instance_valid(pause_menu) and pause_menu.visible:
+		pause_menu.close_menu()
+	shop_menu.open_menu()
+
+
+func _build_level_up_overlay() -> void:
+	level_up_overlay = LEVEL_UP_OVERLAY_SCRIPT.new()
+	level_up_overlay.name = "LevelUpOverlay"
+	add_child(level_up_overlay)
+
+
+func _on_level_increased(new_level: int, health_gain: int, aura_gain: int) -> void:
+	level_up_overlay.present(new_level, health_gain, aura_gain)
+
+
 func set_world_state(attacked: bool) -> void:
 	if is_instance_valid(minimap):
 		minimap.set_attacked(attacked)
@@ -211,6 +242,7 @@ func bind_player(player: Node) -> void:
 	player.interaction_target_changed.connect(set_interaction_prompt)
 	player.message_requested.connect(show_message)
 	player.combat_state_changed.connect(set_combat_state)
+	player.aura_charge_changed.connect(_on_aura_charge_changed)
 	_bind_minimap()
 	_bind_pause_menu()
 	_refresh_status()
@@ -264,6 +296,23 @@ func set_combat_state(active: bool) -> void:
 	)
 
 
+func _on_aura_charge_changed(portion: float, charging: bool) -> void:
+	aura_charge_portion = clampf(portion, 0.0, 1.0)
+	aura_charging = charging
+	_refresh_combat_help()
+	if not charging:
+		set_combat_state(combat_active)
+		return
+	combat_help_panel.add_theme_stylebox_override(
+		"panel",
+		_panel_style(
+			Color(0.025, 0.08, 0.14, 0.94),
+			Color(0.18, 0.82, 1.0, 0.98),
+			2
+		)
+	)
+
+
 func _on_input_mode_changed(_using_controller: bool) -> void:
 	_refresh_input_prompts()
 
@@ -298,24 +347,23 @@ func _refresh_interaction_prompt() -> void:
 func _refresh_combat_help() -> void:
 	if not is_instance_valid(combat_help_label):
 		return
+	if aura_charging:
+		var blocks := int(round(aura_charge_portion * 12.0))
+		var charge_bar := "█".repeat(blocks) + "░".repeat(12 - blocks)
+		combat_help_label.text = "[center][b]CHARGING AURA BURST[/b]  %s  %d%%  •  RELEASE TO FIRE[/center]" % [
+			charge_bar, int(round(aura_charge_portion * 100.0))
+		]
+		return
 	if InputPrompts.using_controller:
-		combat_help_label.text = (
-			"[center]COMBAT  •  %s  ATTACK NOW[/center]" % _controller_icon("xbox_b", 20)
-			if combat_active
-			else "[center]%s  ATTACK    •    %s  JUMP    •    %s  SPRINT[/center]" % [
-				_controller_icon("xbox_b", 20),
-				_controller_icon("xbox_a", 20),
-				_controller_icon("xbox_ls", 20),
-			]
-		)
+		combat_help_label.text = "[center]%s  STRIKE    •    HOLD %s  AURA BURST    •    %s  JUMP[/center]" % [
+			_controller_icon("xbox_b", 20),
+			_controller_icon("xbox_y", 20),
+			_controller_icon("xbox_a", 20),
+		]
 	else:
 		combat_help_label.text = (
-			"[center]COMBAT  •  [b]F / LMB[/b]  ATTACK NOW[/center]"
-			if combat_active
-			else (
-				"[center][b]F / LMB[/b]  ATTACK    •    [b]SPACE[/b]  JUMP"
-				+ "    •    [b]CTRL[/b]  SPRINT[/center]"
-			)
+			"[center][b]F / LMB[/b]  STRIKE    •    HOLD [b]G[/b]  AURA BURST"
+			+ "    •    [b]SPACE[/b]  JUMP[/center]"
 		)
 
 
@@ -338,7 +386,9 @@ func _refresh_status() -> void:
 		int(GameState.player.get("max_health", 100)),
 		int(GameState.player.get("aura", 10)),
 		int(GameState.player.get("max_aura", 10)),
-		GameState.get_rescue_count()
+		GameState.get_rescue_count(),
+		int(GameState.player.get("gold", 0)),
+		str(GameState.get_equipped_weapon_data().get("name", "Stormforged Fists"))
 	)
 
 
@@ -405,7 +455,7 @@ func _badge_title(badge_id: String) -> String:
 	match badge_id:
 		"rat_badge": return "RATS"
 		"acorn_badge": return "RED ACORNS"
-		"wrath_egg_badge": return "WRATH EGGS"
+		"wrath_egg_badge": return "CLOUD WHEEL"
 		"monster_badge": return "MONSTERS"
 		"cave_badge": return "CAVE GUARDIANS"
 		"fire_ball_badge": return "FIRE BALLS"
@@ -441,6 +491,12 @@ func hud_summary() -> Dictionary:
 	var snapshot: Dictionary = status_panel.status_snapshot() if is_instance_valid(status_panel) else {}
 	var map_snapshot: Dictionary = minimap.minimap_snapshot() if is_instance_valid(minimap) else {}
 	var menu_snapshot: Dictionary = pause_menu.menu_snapshot() if is_instance_valid(pause_menu) else {}
+	var level_up_snapshot: Dictionary = (
+		level_up_overlay.presentation_snapshot()
+		if is_instance_valid(level_up_overlay)
+		else {}
+	)
+	var shop_snapshot: Dictionary = shop_menu.shop_snapshot() if is_instance_valid(shop_menu) else {}
 	return {
 		"status_panel": is_instance_valid(status_panel),
 		"debug_overlay_removed": (
@@ -466,6 +522,11 @@ func hud_summary() -> Dictionary:
 		"menu_button_count": int(menu_snapshot.get("button_count", 0)),
 		"menu_keyboard_navigation": bool(menu_snapshot.get("keyboard_navigation", false)),
 		"menu_controller_navigation": bool(menu_snapshot.get("controller_navigation", false)),
+		"level_up_screen": bool(level_up_snapshot.get("ready", false)),
+		"level_up_growth_summary": bool(level_up_snapshot.get("has_growth_summary", false)),
+		"weapon_shop": bool(shop_snapshot.get("ready", false)),
+		"shop_weapon_count": int(shop_snapshot.get("weapon_count", 0)),
+		"shop_currency_visible": bool(shop_snapshot.get("currency_visible", false)),
 	}
 
 

@@ -22,6 +22,10 @@ var right_leg: Node3D
 var wing_root: Node3D
 var head_root: Node3D
 var torso_root: Node3D
+var weapon_root: Node3D
+var weapon_blade: MeshInstance3D
+var weapon_core: MeshInstance3D
+var current_weapon_id: StringName = &"fists"
 var animation_time := 0.0
 var attack_time := 0.0
 var hit_time := 0.0
@@ -99,6 +103,22 @@ func set_silver(value: bool) -> void:
 		)
 
 
+func set_weapon(weapon_id: StringName) -> void:
+	current_weapon_id = weapon_id
+	if not is_instance_valid(weapon_root):
+		return
+	weapon_root.visible = weapon_id != &"fists"
+	if not weapon_root.visible:
+		return
+	var blade_color := Color(0.68, 0.82, 0.9)
+	var core_color := Color(0.12, 0.62, 1.0)
+	if weapon_id == &"crystal_sword":
+		blade_color = Color(0.82, 0.9, 1.0)
+		core_color = Color(0.58, 0.22, 1.0)
+	weapon_blade.material_override = _material(blade_color, "metal")
+	weapon_core.material_override = _material(core_color, "energy")
+
+
 func _build_character() -> void:
 	var torso := Node3D.new()
 	torso_root = torso
@@ -153,6 +173,7 @@ func _build_character() -> void:
 	var leg_y := 1.14 if heroic_proportions else 0.92
 	left_arm = _limb_pivot("LeftArm", Vector3(-0.52 * broadness, arm_y, 0), -1.0)
 	right_arm = _limb_pivot("RightArm", Vector3(0.52 * broadness, arm_y, 0), 1.0)
+	_build_weapon()
 	left_leg = _leg_pivot("LeftLeg", Vector3(-0.2, leg_y, 0))
 	right_leg = _leg_pivot("RightLeg", Vector3(0.2, leg_y, 0))
 
@@ -162,6 +183,46 @@ func _build_character() -> void:
 	add_child(wing_root)
 	_build_wing("LeftWing", -1.0)
 	_build_wing("RightWing", 1.0)
+
+
+func _build_weapon() -> void:
+	weapon_root = Node3D.new()
+	weapon_root.name = "EquippedWeapon"
+	weapon_root.position = Vector3(0, -1.02 if heroic_proportions else -0.84, 0.04)
+	weapon_root.rotation = Vector3(0.04, 0, 0.02)
+	right_arm.add_child(weapon_root)
+	var grip := Color(0.16, 0.07, 0.025)
+	var guard := Color(0.72, 0.54, 0.16)
+	_box(weapon_root, "Grip", Vector3(0, -0.18, 0), Vector3(0.13, 0.46, 0.13), grip, "leather")
+	_box(weapon_root, "Guard", Vector3(0, -0.42, 0), Vector3(0.72, 0.11, 0.17), guard, "metal")
+	weapon_blade = _box(
+		weapon_root,
+		"Blade",
+		Vector3(0, -1.25, 0),
+		Vector3(0.2, 1.58, 0.075),
+		Color(0.68, 0.82, 0.9),
+		"metal"
+	)
+	weapon_core = _box(
+		weapon_root,
+		"BladeCore",
+		Vector3(0, -1.22, 0.042),
+		Vector3(0.042, 1.3, 0.025),
+		Color(0.12, 0.62, 1.0),
+		"energy"
+	)
+	_tapered(
+		weapon_root,
+		"BladeTip",
+		Vector3(0, -2.09, 0),
+		0.0,
+		0.12,
+		0.34,
+		0.34,
+		Color(0.68, 0.82, 0.9),
+		"metal"
+	)
+	weapon_root.visible = current_weapon_id != &"fists"
 
 
 func _build_head() -> void:

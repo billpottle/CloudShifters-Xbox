@@ -111,12 +111,16 @@ readable over bright sky and dark terrain. Level thresholds reproduce the values
 observed in the playthrough (`100`, `250`, `475`, through `3,400` at level 9),
 and derived health/aura growth is persisted with the player state.
 
-Character rendering is built procedurally by `HumanoidVisual` and `DragonVisual`.
-The humanoid generator uses tapered torsos, capsule limbs, layered swept hair,
-optional long hair and beards, leather harnessing, medallions, energy stones,
-layered two-sided feather meshes with luminous shafts, and surface-specific
-roughness/metallic response. Scene exports
-apply encyclopedia-derived palettes and silhouette flags to the named cast.
+The player uses a Blender-authored, skinned Cadin model with canonical
+cream-and-navy layers, crossed leather harness, three-stone medallion, dark
+swept hair, a hand-mounted weapon socket, and eight locomotion/combat actions.
+The authored visual controller maps movement, sprinting, jumping, fist attacks, weapon
+attacks, Aura Charge, and Aura Burst to the imported animation library. A
+reversible feature flag retains the procedural body as a safe fallback, and its
+feathered wings remain temporarily shared. Other humanoids and dragons continue
+to use `HumanoidVisual` and `DragonVisual` while their authored replacements are
+built. The procedural humanoid generator applies encyclopedia-derived palettes
+and silhouette flags to the named cast.
 `DragonVisual` gives Gur a plated blue-gray body, emissive amber eyes, horns,
 spikes, claws, articulated tail volumes, and two-sided triangular wing membranes.
 
@@ -168,12 +172,12 @@ enter the playing state through the real audio driver.
 
 ## Character art layer
 
-Named characters use an original modular low-poly rig assembled from open,
-text-native Godot resources. The rig separates the head, face, hair, torso,
-arms, hands, legs, boots, clothing accents, armguard, and feathered wings, with
-shared idle, walk, attack, and wing-flap animation hooks. Palette, scale, and
-body proportions create distinct cast members without proprietary Spark models.
+Named NPCs use an original modular low-poly rig assembled from open, text-native
+Godot resources. Cadin is the first Blender-authored replacement and establishes
+the glTF pipeline for upgrading the remaining cast without proprietary Spark
+models. The procedural rig remains useful for NPC iteration and as a fallback.
 
 The visual node is deliberately separate from collision and gameplay scripts.
-It can therefore be replaced later by a Blender-authored glTF rig without
-rewriting movement, combat, quests, saves, or AI.
+That separation allows each procedural character to be replaced by a
+Blender-authored glTF rig without rewriting movement, combat, quests, saves, or
+AI; Cadin now exercises that boundary in normal gameplay.

@@ -4,6 +4,7 @@ signal interaction_target_changed(prompt: String)
 signal health_changed(current: int, maximum: int)
 signal message_requested(message: String)
 signal combat_state_changed(active: bool)
+signal aura_charge_changed(portion: float, charging: bool)
 
 @export var move_speed := 8.5
 @export var sprint_multiplier := 1.75
@@ -18,7 +19,10 @@ signal combat_state_changed(active: bool)
 @export var camera_max_distance := 10.5
 @export var camera_zoom_step := 0.85
 @export var flight_velocity := 5.0
-@export var attack_range := 3.4
+@export var attack_range := 3.7
+@export var aura_charge_minimum := 0.42
+@export var aura_charge_maximum := 1.65
+@export var aura_burst_cost := 4
 @export var hit_invulnerability := 0.72
 @export var respawn_invulnerability := 2.0
 @export var respawn_delay := 0.85
@@ -41,6 +45,10 @@ var recovering_from_defeat := false
 var combat_active := false
 var sprinting := false
 var base_camera_fov := 65.0
+var aura_charging := false
+var aura_charge_time := 0.0
+var aura_charge_effect: MeshInstance3D
+var equipped_weapon_id: StringName = &"fists"
 
 
 func _ready() -> void:
@@ -51,6 +59,8 @@ func _ready() -> void:
 	)
 	_update_wings(GameState.get_story_flag(&"has_wings"))
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
+	GameState.progression_changed.connect(_sync_equipped_weapon)
+	_sync_equipped_weapon()
 	target_camera_yaw = camera_yaw.rotation.y
 	target_camera_pitch = spring_arm.rotation.x
 	target_camera_distance = spring_arm.spring_length
@@ -92,6 +102,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if is_instance_valid(current_interactable) and current_interactable.has_method("interact"):
 			AudioManager.play_sfx("interact", 1.0 + randf_range(-0.025, 0.025))
 			current_interactable.interact(self)
+	elif event.is_action_pressed("aura_burst"):
+		_begin_aura_charge()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_released("aura_burst"):
+		_release_aura_burst()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("attack"):
 		_attack()
 		get_viewport().set_input_as_handled()
@@ -113,10 +129,12 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	attack_cooldown = maxf(0.0, attack_cooldown - delta)
 	invulnerability_time = maxf(0.0, invulnerability_time - delta)
+	_update_aura_charge(delta)
 	_update_interaction_target()
 	_update_combat_state()
 	_update_controller_camera(delta)
 	if recovering_from_defeat:
+		_cancel_aura_charge()
 		sprinting = false
 		velocity = Vector3.ZERO
 		return
@@ -192,11 +210,17 @@ func _update_interaction_target() -> void:
 func _attack() -> void:
 	if attack_cooldown > 0.0 or recovering_from_defeat:
 		return
-	attack_cooldown = 0.45
+	if aura_charging:
+		return
+	var weapon: Dictionary = GameState.get_equipped_weapon_data()
+	var weapon_name := str(weapon.get("name", "Stormforged Fists"))
+	var damage := int(weapon.get("damage", 8))
+	var effective_range := minf(attack_range, float(weapon.get("range", 2.35)))
+	attack_cooldown = float(weapon.get("cooldown", 0.36))
 	visuals.play_attack()
-	AudioManager.play_sfx("aura_strike", 1.0 + randf_range(-0.04, 0.04))
+	AudioManager.play_sfx("melee_swing", 1.0 + randf_range(-0.05, 0.05))
 	var nearest: Node
-	var nearest_distance := attack_range
+	var nearest_distance := effective_range
 	for candidate in get_tree().get_nodes_in_group("enemy"):
 		if not candidate is Node3D:
 			continue
@@ -205,10 +229,92 @@ func _attack() -> void:
 		if absf(offset.y) < 2.4 and distance < nearest_distance:
 			nearest = candidate
 			nearest_distance = distance
-	_spawn_aura_strike(is_instance_valid(nearest))
+	_spawn_melee_swing(is_instance_valid(nearest), effective_range)
 	if is_instance_valid(nearest) and nearest.has_method("take_damage"):
-		nearest.take_damage(34)
-		message_requested.emit("Aura strike: %d damage" % 34)
+		nearest.take_damage(damage)
+		GameState.add_aura(1)
+		message_requested.emit("%s: %d damage  •  Aura +1" % [weapon_name, damage])
+
+
+func _begin_aura_charge() -> void:
+	if aura_charging or recovering_from_defeat or attack_cooldown > 0.0:
+		return
+	if int(GameState.player.get("aura", 0)) < aura_burst_cost:
+		AudioManager.play_sfx("locked")
+		message_requested.emit("Not enough Aura. Land regular attacks to recharge it.")
+		return
+	aura_charging = true
+	aura_charge_time = 0.0
+	aura_charge_changed.emit(0.0, true)
+	if visuals.has_method("set_aura_charging"):
+		visuals.set_aura_charging(true)
+	_spawn_aura_charge_effect()
+
+
+func _update_aura_charge(delta: float) -> void:
+	if not aura_charging:
+		return
+	aura_charge_time = minf(aura_charge_maximum, aura_charge_time + delta)
+	var portion := clampf(aura_charge_time / aura_charge_maximum, 0.0, 1.0)
+	aura_charge_changed.emit(portion, true)
+	if is_instance_valid(aura_charge_effect):
+		aura_charge_effect.scale = Vector3.ONE * lerpf(0.12, 0.72, portion)
+		aura_charge_effect.rotation.y += delta * (2.0 + portion * 5.0)
+
+
+func _release_aura_burst() -> void:
+	if not aura_charging:
+		return
+	var held_time := aura_charge_time
+	_cancel_aura_charge()
+	if held_time < aura_charge_minimum:
+		message_requested.emit("Hold Aura Burst longer, then release at full charge.")
+		return
+	if not GameState.spend_aura(aura_burst_cost):
+		AudioManager.play_sfx("locked")
+		return
+	var charge := clampf(
+		(held_time - aura_charge_minimum) / (aura_charge_maximum - aura_charge_minimum),
+		0.0,
+		1.0
+	)
+	var radius := lerpf(3.4, 5.8, charge)
+	var damage := int(round(lerpf(52.0, 104.0, charge))) + int(GameState.player.get("level", 1)) * 2
+	var hit_count := 0
+	for candidate in get_tree().get_nodes_in_group("enemy"):
+		if not candidate is Node3D or not candidate.has_method("take_damage"):
+			continue
+		var offset: Vector3 = candidate.global_position - global_position
+		if absf(offset.y) <= 3.4 and Vector2(offset.x, offset.z).length() <= radius:
+			candidate.take_damage(damage)
+			hit_count += 1
+	if visuals.has_method("play_aura_burst"):
+		visuals.play_aura_burst()
+	else:
+		visuals.play_attack()
+	AudioManager.play_sfx("aura_strike", 0.88 + charge * 0.22, 2.0)
+	_spawn_aura_burst(hit_count, radius, charge)
+	attack_cooldown = 0.7
+	message_requested.emit(
+		"AURA BURST: %d damage  •  %d target%s" % [
+			damage,
+			hit_count,
+			"" if hit_count == 1 else "s",
+		]
+	)
+
+
+func _cancel_aura_charge() -> void:
+	if not aura_charging and not is_instance_valid(aura_charge_effect):
+		return
+	aura_charging = false
+	aura_charge_time = 0.0
+	aura_charge_changed.emit(0.0, false)
+	if visuals.has_method("set_aura_charging"):
+		visuals.set_aura_charging(false)
+	if is_instance_valid(aura_charge_effect):
+		aura_charge_effect.queue_free()
+	aura_charge_effect = null
 
 
 func take_damage(amount: int) -> void:
@@ -232,8 +338,14 @@ func set_checkpoint(position_value: Vector3) -> void:
 
 
 func combat_summary() -> Dictionary:
+	var weapon: Dictionary = GameState.get_equipped_weapon_data()
 	return {
 		"attack_range": attack_range,
+		"regular_attack_damage": int(weapon.get("damage", 8)),
+		"equipped_weapon": String(GameState.get_equipped_weapon_id()),
+		"aura_burst_is_charged": aura_charge_maximum > aura_charge_minimum,
+		"aura_burst_cost": aura_burst_cost,
+		"aura_burst_max_damage": 104 + int(GameState.player.get("level", 1)) * 2,
 		"move_speed": move_speed,
 		"sprint_speed": move_speed * sprint_multiplier,
 		"hit_invulnerability": hit_invulnerability,
@@ -275,9 +387,32 @@ func _update_combat_state() -> void:
 		combat_state_changed.emit(combat_active)
 
 
-func _spawn_aura_strike(hit: bool) -> void:
+func _spawn_aura_charge_effect() -> void:
+	aura_charge_effect = MeshInstance3D.new()
+	aura_charge_effect.name = "AuraCharge"
+	var mesh := TorusMesh.new()
+	mesh.inner_radius = 0.72
+	mesh.outer_radius = 0.9
+	mesh.rings = 24
+	mesh.ring_segments = 8
+	aura_charge_effect.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = Color(0.14, 0.78, 1.0, 0.58)
+	material.emission_enabled = true
+	material.emission = Color(0.03, 0.52, 1.0)
+	material.emission_energy_multiplier = 3.1
+	aura_charge_effect.material_override = material
+	aura_charge_effect.position = Vector3(0, 1.25, 0)
+	aura_charge_effect.rotation.x = PI * 0.5
+	aura_charge_effect.scale = Vector3.ONE * 0.12
+	add_child(aura_charge_effect)
+
+
+func _spawn_aura_burst(hit_count: int, radius: float, charge: float) -> void:
 	var burst := MeshInstance3D.new()
-	burst.name = "AuraStrikeBurst"
+	burst.name = "AuraBurst"
 	burst.add_to_group("combat_effect")
 	var mesh := SphereMesh.new()
 	mesh.radius = 1.0
@@ -289,20 +424,58 @@ func _spawn_aura_strike(hit: bool) -> void:
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.cull_mode = BaseMaterial3D.CULL_FRONT
-	material.albedo_color = Color(0.28, 0.95, 0.55, 0.34 if hit else 0.2)
+	material.albedo_color = Color(0.12, 0.7, 1.0, 0.42 if hit_count > 0 else 0.28)
 	material.emission_enabled = true
-	material.emission = Color(0.06, 0.7, 0.32)
-	material.emission_energy_multiplier = 2.4
+	material.emission = Color(0.02, 0.48, 1.0).lerp(Color(0.48, 0.94, 1.0), charge)
+	material.emission_energy_multiplier = 3.2
 	burst.material_override = material
 	get_parent().add_child(burst)
 	burst.global_position = global_position + Vector3(0, 1.25, 0)
-	burst.scale = Vector3.ONE * 0.08
+	burst.scale = Vector3.ONE * 0.05
 	var tween := burst.create_tween().set_parallel(true)
 	tween.tween_property(
-		burst, "scale", Vector3.ONE * (1.65 if hit else 1.15), 0.26
+		burst, "scale", Vector3.ONE * radius, 0.34
 	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(material, "albedo_color", Color(0.28, 0.95, 0.55, 0.0), 0.26)
+	tween.tween_property(material, "albedo_color", Color(0.12, 0.7, 1.0, 0.0), 0.34)
 	tween.chain().tween_callback(burst.queue_free)
+
+
+func _spawn_melee_swing(hit: bool, effective_range: float) -> void:
+	var root := Node3D.new()
+	root.name = "WeaponSwing"
+	root.add_to_group("combat_effect")
+	get_parent().add_child(root)
+	root.global_position = global_position + Vector3(0, 1.25, 0)
+	root.rotation.y = visuals.rotation.y
+	for index in range(3):
+		var slash := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.075, 0.075, effective_range * (0.72 + index * 0.08))
+		slash.mesh = mesh
+		slash.position = Vector3((index - 1) * 0.17, index * 0.12, effective_range * 0.34)
+		slash.rotation = Vector3(0.0, (index - 1) * 0.1, -0.55 + index * 0.23)
+		var material := StandardMaterial3D.new()
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(0.88, 0.96, 1.0, 0.68 if hit else 0.4)
+		material.emission_enabled = true
+		material.emission = Color(0.22, 0.62, 0.92)
+		material.emission_energy_multiplier = 2.0
+		slash.material_override = material
+		root.add_child(slash)
+		root.create_tween().tween_property(material, "albedo_color", Color(0.5, 0.8, 1, 0), 0.2)
+	var tween := root.create_tween()
+	tween.tween_property(root, "rotation:y", root.rotation.y + 0.82, 0.2).set_trans(Tween.TRANS_QUAD)
+	tween.tween_callback(root.queue_free)
+
+
+func _sync_equipped_weapon() -> void:
+	var next_weapon := GameState.get_equipped_weapon_id()
+	if equipped_weapon_id == next_weapon and visuals.has_method("set_weapon"):
+		return
+	equipped_weapon_id = next_weapon
+	if visuals.has_method("set_weapon"):
+		visuals.set_weapon(equipped_weapon_id)
 
 
 func _update_controller_camera(delta: float) -> void:

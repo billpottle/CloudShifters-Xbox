@@ -26,6 +26,7 @@ func _on_body_entered(body: Node3D) -> void:
 	):
 		return
 	AudioManager.play_sfx("pickup", 1.0 + float(abs(String(badge_id).hash()) % 5) * 0.018)
+	GameState.add_gold(2)
 	collected.emit(badge_id)
 	queue_free()
 

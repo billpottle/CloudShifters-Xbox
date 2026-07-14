@@ -10,6 +10,7 @@ func _ready() -> void:
 	world.world_state_changed.connect(_on_world_state_changed)
 	world.message_requested.connect(hud.show_message)
 	world.region_changed.connect(_on_region_changed)
+	world.shop_requested.connect(hud.open_shop)
 	hud.bind_world(world)
 	hud.bind_player(player)
 	_on_world_state_changed(GameState.get_story_flag("glade_attacked"))
@@ -28,10 +29,18 @@ func _ready() -> void:
 		call_deferred("_capture_hud_preview")
 	elif "--capture-character" in OS.get_cmdline_user_args():
 		call_deferred("_capture_character_preview")
+	elif "--capture-weapon" in OS.get_cmdline_user_args():
+		call_deferred("_capture_weapon_preview")
 	elif "--capture-school" in OS.get_cmdline_user_args():
 		call_deferred("_capture_school_preview")
 	elif "--capture-menu" in OS.get_cmdline_user_args():
 		call_deferred("_capture_menu_preview")
+	elif "--capture-level-up" in OS.get_cmdline_user_args():
+		call_deferred("_capture_level_up_preview")
+	elif "--capture-shop" in OS.get_cmdline_user_args():
+		call_deferred("_capture_shop_preview")
+	elif "--capture-cloud-wheel" in OS.get_cmdline_user_args():
+		call_deferred("_capture_cloud_wheel_preview")
 	elif "--capture-cloudwalk" in OS.get_cmdline_user_args():
 		call_deferred("_capture_cloudwalk_preview")
 	elif "--capture-forest" in OS.get_cmdline_user_args():
@@ -73,7 +82,12 @@ func _run_smoke_test() -> void:
 	await get_tree().physics_frame
 	var player_nodes := get_tree().get_nodes_in_group("player")
 	var source_region_count := _read_source_region_count()
-	var character_part_count: int = player.visuals.get_child_count()
+	var player_visual_state: Dictionary = (
+		player.visuals.visual_summary()
+		if player.visuals.has_method("visual_summary")
+		else {"part_count": player.visuals.get_child_count()}
+	)
+	var character_part_count := int(player_visual_state.get("part_count", 0))
 	var arrow_key_count := int(_action_has_key(&"move_forward", KEY_UP))
 	arrow_key_count += int(_action_has_key(&"move_back", KEY_DOWN))
 	arrow_key_count += int(_action_has_key(&"move_left", KEY_LEFT))
@@ -83,6 +97,8 @@ func _run_smoke_test() -> void:
 	var attack_keyboard := _action_has_key(&"attack", KEY_F)
 	var attack_mouse := _action_has_mouse_button(&"attack", MOUSE_BUTTON_LEFT)
 	var attack_controller := _action_has_joy_button(&"attack", JOY_BUTTON_B)
+	var aura_burst_keyboard := _action_has_key(&"aura_burst", KEY_G)
+	var aura_burst_controller := _action_has_joy_button(&"aura_burst", JOY_BUTTON_Y)
 	var sprint_keyboard := _action_has_key(&"sprint", KEY_CTRL)
 	var sprint_controller := _action_has_joy_button(&"sprint", JOY_BUTTON_LEFT_STICK)
 	var menu_controller_stick := (
@@ -177,6 +193,7 @@ func _run_smoke_test() -> void:
 	)
 	player.invulnerability_time = 0.0
 	var combat_state: Dictionary = player.combat_summary()
+	var cloud_wheel_state: Dictionary = world.cloud_wheel_summary()
 	var terrain_surface_count := get_tree().get_nodes_in_group("terrain_surface").size()
 	var cloud_terrain_count := get_tree().get_nodes_in_group("cloud_terrain").size()
 	var world_visual_count := get_tree().get_nodes_in_group("world_visual").size()
@@ -194,6 +211,23 @@ func _run_smoke_test() -> void:
 	var ground_hit := _terrain_probe(Vector3(0, 8, 10), Vector3(0, -4, 10))
 	var ridge_hit := _terrain_probe(Vector3(-78, 10, -137), Vector3(-78, -4, -137))
 	var cloud_hit := _terrain_probe(Vector3(-25.5, 8, -5), Vector3(-25.5, 2.8, -5))
+	var economy_snapshot: Dictionary = GameState.player.duplicate(true)
+	GameState.player["gold"] = int(GameState.WEAPON_CATALOG["basic_sword"]["cost"])
+	GameState.player["inventory"] = ["fists"]
+	GameState.player["equipped_weapon"] = "fists"
+	var purchase_result := GameState.purchase_or_equip_weapon(&"basic_sword")
+	var weapon_purchase_works := (
+		bool(purchase_result.get("success", false))
+		and bool(purchase_result.get("purchased", false))
+		and GameState.owns_weapon(&"basic_sword")
+		and GameState.get_equipped_weapon_id() == &"basic_sword"
+		and int(GameState.player.get("gold", -1)) == 0
+	)
+	GameState.player = economy_snapshot
+	GameState.progression_changed.emit()
+	var enemy_gold_rewards := (
+		is_instance_valid(attack_test_enemy) and int(attack_test_enemy.get("gold_reward")) > 0
+	)
 	var hud_state: Dictionary = hud.hud_summary()
 	var lep := world.get_node_or_null("Lep") as Node3D
 	var expected_lep_height: float = world.glade_surface_height(Vector3(8.0, 0.0, 5.0)) + 0.035
@@ -222,6 +256,9 @@ func _run_smoke_test() -> void:
 		"glade_attacked": GameState.get_story_flag("glade_attacked"),
 		"source_region_count": source_region_count,
 		"character_part_count": character_part_count,
+		"authored_player_visual": bool(player_visual_state.get("authored_model", false)),
+		"player_animation_count": int(player_visual_state.get("animation_count", 0)),
+		"authored_weapon_socket": bool(player_visual_state.get("weapon_socket", false)),
 		"arrow_key_count": arrow_key_count,
 		"camera_orbit": bool(camera_controls.get("orbit", false)),
 		"camera_collision": bool(camera_controls.get("collision", false)),
@@ -233,6 +270,10 @@ func _run_smoke_test() -> void:
 		"attack_keyboard": attack_keyboard,
 		"attack_mouse": attack_mouse,
 		"attack_controller": attack_controller,
+		"aura_burst_keyboard": aura_burst_keyboard,
+		"aura_burst_controller": aura_burst_controller,
+		"aura_burst_is_charged": bool(combat_state.get("aura_burst_is_charged", false)),
+		"regular_attack_damage": int(combat_state.get("regular_attack_damage", 0)),
 		"sprint_keyboard": sprint_keyboard,
 		"sprint_controller": sprint_controller,
 		"sprint_activates": sprint_activates,
@@ -277,6 +318,21 @@ func _run_smoke_test() -> void:
 		"menu_opens_and_closes": menu_opens and menu_closes,
 		"level_thresholds_valid": level_thresholds_valid,
 		"audio_assets_loaded": bool(audio_state.get("all_assets_loaded", false)),
+		"level_up_fanfare_loaded": bool(audio_state.get("celebration_loaded", false)),
+		"weapon_purchase_works": weapon_purchase_works,
+		"weapon_shop": bool(hud_state.get("weapon_shop", false)),
+		"shop_weapon_count": int(hud_state.get("shop_weapon_count", 0)),
+		"shop_currency_visible": bool(hud_state.get("shop_currency_visible", false)),
+		"shopkeeper_count": get_tree().get_nodes_in_group("shopkeeper").size(),
+		"enemy_gold_rewards": enemy_gold_rewards,
+		"cloud_wheel_mechanism": bool(cloud_wheel_state.get("mechanism", false)),
+		"cloud_wheel_platforms": int(cloud_wheel_state.get("platform_count", 0)),
+		"cloud_wheel_stages": int(cloud_wheel_state.get("stage_count", 0)),
+		"cloud_wheel_two_gates": (
+			bool(cloud_wheel_state.get("gale_gate", false))
+			and bool(cloud_wheel_state.get("vault_gate", false))
+		),
+		"cloud_wheel_fall_reset": bool(cloud_wheel_state.get("fall_reset", false)),
 		"music_cue_count": int(audio_state.get("music_cue_count", 0)),
 		"sfx_cue_count": int(audio_state.get("sfx_cue_count", 0)),
 		"current_music_cue": str(audio_state.get("current_music_cue", "")),
@@ -288,6 +344,9 @@ func _run_smoke_test() -> void:
 			player_nodes.size() == 1
 			and source_region_count == 4
 			and character_part_count >= 7
+			and bool(player_visual_state.get("authored_model", false))
+			and int(player_visual_state.get("animation_count", 0)) >= 8
+			and bool(player_visual_state.get("weapon_socket", false))
 			and arrow_key_count == 4
 			and bool(camera_controls.get("orbit", false))
 			and bool(camera_controls.get("collision", false))
@@ -296,6 +355,10 @@ func _run_smoke_test() -> void:
 			and attack_keyboard
 			and attack_mouse
 			and attack_controller
+			and aura_burst_keyboard
+			and aura_burst_controller
+			and bool(combat_state.get("aura_burst_is_charged", false))
+			and int(combat_state.get("regular_attack_damage", 0)) > 0
 			and sprint_keyboard
 			and sprint_controller
 			and sprint_activates
@@ -334,6 +397,8 @@ func _run_smoke_test() -> void:
 			and str(hud_state.get("minimap_region", "")) == "Glade"
 			and bool(hud_state.get("debug_overlay_removed", false))
 			and bool(hud_state.get("pause_menu", false))
+			and bool(hud_state.get("level_up_screen", false))
+			and bool(hud_state.get("level_up_growth_summary", false))
 			and bool(hud_state.get("combat_help", false))
 			and int(hud_state.get("menu_button_count", 0)) == 3
 			and bool(hud_state.get("menu_keyboard_navigation", false))
@@ -344,7 +409,20 @@ func _run_smoke_test() -> void:
 			and level_thresholds_valid
 			and bool(audio_state.get("all_assets_loaded", false))
 			and int(audio_state.get("music_cue_count", 0)) == 5
-			and int(audio_state.get("sfx_cue_count", 0)) == 12
+			and int(audio_state.get("sfx_cue_count", 0)) == 16
+			and bool(audio_state.get("celebration_loaded", false))
+			and weapon_purchase_works
+			and bool(hud_state.get("weapon_shop", false))
+			and int(hud_state.get("shop_weapon_count", 0)) == 3
+			and bool(hud_state.get("shop_currency_visible", false))
+			and get_tree().get_nodes_in_group("shopkeeper").size() == 1
+			and enemy_gold_rewards
+			and bool(cloud_wheel_state.get("mechanism", false))
+			and int(cloud_wheel_state.get("platform_count", 0)) >= 28
+			and int(cloud_wheel_state.get("stage_count", 0)) == 5
+			and bool(cloud_wheel_state.get("gale_gate", false))
+			and bool(cloud_wheel_state.get("vault_gate", false))
+			and bool(cloud_wheel_state.get("fall_reset", false))
 			and not str(audio_state.get("current_music_cue", "")).is_empty()
 		)
 		else 1
@@ -487,6 +565,15 @@ func _run_gameplay_smoke_test() -> void:
 	if passed:
 		for station in get_tree().get_nodes_in_group("badge_station"):
 			station.interact(player)
+		for stage_flag in world.CLOUD_WHEEL_STAGE_FLAGS:
+			for stage in get_tree().get_nodes_in_group("cloud_wheel_stage"):
+				if stage.get("stage_flag") != stage_flag:
+					continue
+				if stage.has_method("interact"):
+					stage.interact(player)
+				elif stage.has_method("_on_body_entered"):
+					stage._on_body_entered(player)
+				break
 		for token in get_tree().get_nodes_in_group("challenge_target"):
 			token._on_body_entered(player)
 		for candidate in get_tree().get_nodes_in_group("enemy"):
@@ -775,6 +862,22 @@ func _capture_character_preview() -> void:
 	await _capture_viewport("/tmp/cloud-shifters-character-game.png")
 
 
+func _capture_weapon_preview() -> void:
+	GameState.new_game()
+	GameState.player["gold"] = 400
+	GameState.purchase_or_equip_weapon(&"crystal_sword")
+	player.global_position = world.authored_to_world(Vector3(0, 2.5, 12))
+	player.camera_yaw.rotation.y = 0.0
+	player.target_camera_yaw = 0.0
+	player.visuals.rotation.y = 0.0
+	player.spring_arm.rotation.x = -0.08
+	player.target_camera_pitch = -0.08
+	player.spring_arm.spring_length = 3.2
+	player.target_camera_distance = 3.2
+	hud.visible = false
+	await _capture_viewport("/tmp/cloud-shifters-weapon-game.png")
+
+
 func _capture_school_preview() -> void:
 	await _run_school_preview()
 	player.global_position = world.authored_to_world(Vector3(0, 3.5, -91))
@@ -797,6 +900,33 @@ func _capture_menu_preview() -> void:
 	hud.toggle_pause_menu()
 	get_tree().paused = false
 	await _capture_viewport("/tmp/cloud-shifters-menu-game.png")
+
+
+func _capture_level_up_preview() -> void:
+	GameState.new_game()
+	GameState.add_experience(100)
+	get_tree().paused = false
+	await _capture_viewport("/tmp/cloud-shifters-level-up-game.png")
+
+
+func _capture_shop_preview() -> void:
+	GameState.new_game()
+	GameState.add_gold(180)
+	hud.open_shop()
+	get_tree().paused = false
+	await _capture_viewport("/tmp/cloud-shifters-shop-game.png")
+
+
+func _capture_cloud_wheel_preview() -> void:
+	await _run_school_preview()
+	GameState.set_quest_state(&"wrath_egg_badge", "active")
+	player.global_position = world.authored_to_world(Vector3(34, 4.2, -69.5))
+	player.camera_yaw.rotation.y = 0.0
+	player.target_camera_yaw = 0.0
+	player.spring_arm.rotation.x = -0.13
+	player.target_camera_pitch = -0.13
+	player.target_camera_distance = 9.2
+	await _capture_viewport("/tmp/cloud-shifters-cloud-wheel-game.png")
 
 
 func _capture_cloudwalk_preview() -> void:
@@ -845,6 +975,7 @@ func _ensure_input_map() -> void:
 	_add_key_action("sprint", KEY_SHIFT)
 	_add_key_action("attack", KEY_F)
 	_add_key_action("attack", KEY_J)
+	_add_key_action("aura_burst", KEY_G)
 	_add_key_action("flight", KEY_SHIFT)
 	_add_key_action("toggle_world_state", KEY_T)
 	_add_key_action("toggle_recovered_layout", KEY_R)
@@ -869,6 +1000,7 @@ func _ensure_input_map() -> void:
 	_add_joy_button("interact", JOY_BUTTON_X)
 	_add_joy_button("sprint", JOY_BUTTON_LEFT_STICK)
 	_add_joy_button("attack", JOY_BUTTON_B)
+	_add_joy_button("aura_burst", JOY_BUTTON_Y)
 	_add_joy_button("flight", JOY_BUTTON_RIGHT_SHOULDER)
 	_add_joy_button("camera_reset", JOY_BUTTON_RIGHT_STICK)
 	_add_joy_button("camera_zoom_in", JOY_BUTTON_DPAD_UP)

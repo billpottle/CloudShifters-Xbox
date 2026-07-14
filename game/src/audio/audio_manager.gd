@@ -7,6 +7,7 @@ const MUSIC_PATHS := {
 	"tiberius": "res://assets/audio/music/tiberius_territory.ogg",
 	"boss": "res://assets/audio/music/boss_showdown.ogg",
 }
+const LEVEL_UP_FANFARE_PATH := "res://assets/audio/music/level_up_fanfare.ogg"
 const SFX_PATHS := {
 	"aura_strike": "res://assets/audio/sfx/aura_strike.ogg",
 	"enemy_hit": "res://assets/audio/sfx/enemy_hit.ogg",
@@ -20,6 +21,10 @@ const SFX_PATHS := {
 	"level_up": "res://assets/audio/sfx/level_up.ogg",
 	"interact": "res://assets/audio/sfx/interact.ogg",
 	"locked": "res://assets/audio/sfx/locked.ogg",
+	"melee_swing": "res://assets/audio/sfx/melee_swing.ogg",
+	"coin": "res://assets/audio/sfx/coin.ogg",
+	"purchase": "res://assets/audio/sfx/purchase.ogg",
+	"switch": "res://assets/audio/sfx/switch.ogg",
 }
 
 @export var music_volume_db := -7.0
@@ -30,25 +35,27 @@ var music_streams: Dictionary = {}
 var sfx_streams: Dictionary = {}
 var music_players: Array[AudioStreamPlayer] = []
 var sfx_players: Array[AudioStreamPlayer] = []
+var celebration_player: AudioStreamPlayer
+var level_up_fanfare: AudioStream
 var current_music_cue := ""
 var current_region := "Glade"
 var glade_attacked := false
 var active_music_index := 0
 var fade_tween: Tween
-var last_level := 1
 var sfx_play_count := 0
 var cue_history: Array[String] = []
 var playback_enabled := true
+var celebration_play_count := 0
+var celebration_serial := 0
 
 
 func _ready() -> void:
 	playback_enabled = DisplayServer.get_name() != "headless"
 	_load_streams()
 	_build_players()
-	last_level = int(GameState.player.get("level", 1))
 	GameState.quest_changed.connect(_on_quest_changed)
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
-	GameState.progression_changed.connect(_on_progression_changed)
+	GameState.level_increased.connect(_on_level_increased)
 	glade_attacked = GameState.get_story_flag(&"glade_attacked")
 	_refresh_music(true)
 
@@ -62,6 +69,9 @@ func _exit_tree() -> void:
 	for player in sfx_players:
 		player.stop()
 		player.stream = null
+	if is_instance_valid(celebration_player):
+		celebration_player.stop()
+		celebration_player.stream = null
 	music_streams.clear()
 	sfx_streams.clear()
 
@@ -135,9 +145,15 @@ func audio_summary() -> Dictionary:
 		"playback_enabled": playback_enabled,
 		"active_music_playing": active_music_playing,
 		"active_sfx_playing": active_sfx_playing,
+		"celebration_loaded": level_up_fanfare != null,
+		"celebration_playing": (
+			is_instance_valid(celebration_player) and celebration_player.playing
+		),
+		"celebration_play_count": celebration_play_count,
 		"all_assets_loaded": (
 			music_streams.size() == MUSIC_PATHS.size()
 			and sfx_streams.size() == SFX_PATHS.size()
+			and level_up_fanfare != null
 		),
 	}
 
@@ -154,6 +170,9 @@ func _load_streams() -> void:
 		var stream = load(SFX_PATHS[cue])
 		if stream != null:
 			sfx_streams[cue] = stream
+	level_up_fanfare = load(LEVEL_UP_FANFARE_PATH)
+	if level_up_fanfare is AudioStreamOggVorbis:
+		level_up_fanfare.loop = false
 
 
 func _build_players() -> void:
@@ -170,6 +189,12 @@ func _build_players() -> void:
 		player.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(player)
 		sfx_players.append(player)
+	celebration_player = AudioStreamPlayer.new()
+	celebration_player.name = "LevelUpFanfare"
+	celebration_player.process_mode = Node.PROCESS_MODE_ALWAYS
+	celebration_player.volume_db = -2.0
+	celebration_player.stream = level_up_fanfare
+	add_child(celebration_player)
 
 
 func _available_sfx_player() -> AudioStreamPlayer:
@@ -214,8 +239,25 @@ func _on_story_flag_changed(flag_name: StringName, value: bool) -> void:
 	_refresh_music()
 
 
-func _on_progression_changed() -> void:
-	var new_level := int(GameState.player.get("level", 1))
-	if new_level > last_level:
-		play_sfx("level_up", 1.0 + float(new_level % 3) * 0.025, 1.5)
-	last_level = new_level
+func _on_level_increased(new_level: int, _health_gain: int, _aura_gain: int) -> void:
+	play_sfx("level_up", 1.0 + float(new_level % 3) * 0.025, 0.5)
+	play_level_up_fanfare()
+
+
+func play_level_up_fanfare() -> void:
+	celebration_play_count += 1
+	celebration_serial += 1
+	var serial := celebration_serial
+	if not playback_enabled or not is_instance_valid(celebration_player):
+		return
+	celebration_player.stop()
+	celebration_player.play()
+	for player in music_players:
+		if player.playing:
+			player.create_tween().tween_property(player, "volume_db", -18.0, 0.16)
+	await get_tree().create_timer(4.35, true, false, true).timeout
+	if serial != celebration_serial:
+		return
+	for player in music_players:
+		if player.playing:
+			player.create_tween().tween_property(player, "volume_db", music_volume_db, 0.65)

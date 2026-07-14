@@ -12,6 +12,7 @@ signal defeated(enemy_id: StringName)
 @export var defeated_flag: StringName = &"first_shade_defeated"
 @export var quest_to_complete: StringName
 @export var experience_reward := 0
+@export var gold_reward := 10
 @export_multiline var defeat_message := "The forest shade is defeated. Return to Lep."
 
 var health := 100
@@ -70,6 +71,9 @@ func take_damage(amount: int) -> void:
 			GameState.set_quest_state(quest_to_complete, "complete")
 		if experience_reward > 0:
 			GameState.add_experience(experience_reward)
+		if gold_reward > 0:
+			GameState.add_gold(gold_reward)
+			AudioManager.play_sfx("coin", 0.96 + randf_range(-0.025, 0.035))
 		defeated.emit(enemy_id)
 		if not defeat_message.is_empty():
 			message_requested.emit(defeat_message)

@@ -61,9 +61,11 @@ godot --headless --path game -- --smoke-test
 ```
 
 Prototype controls are `WASD` or the arrow keys to move, `Ctrl`/`Shift` or the
-controller left-stick click to sprint, `E` to interact, `F`,
-`J`, left-click, or controller B for an aura strike, `Space` to jump, `T` to preview the attacked
-Glade state, `R` to show or hide the recovered source layout, and `F5` to save.
+controller left-stick click to sprint, and `E` to interact. `F`, `J`, left-click,
+or controller B performs a regular punch or equipped-weapon strike. Hold `G` or
+controller Y and release to fire a charged Aura Burst; regular hits restore Aura.
+`Space` jumps, `T` previews the attacked Glade state, `R` shows or hides the
+recovered source layout, and `F5` saves.
 Press `M`, `Esc`, or controller Start for the field menu. Navigate it with
 `W`/`S`, arrow keys, the left stick, or the D-pad; select with `E`, Enter, Space, or controller
 A; and go back with `Esc` or controller B.
@@ -79,8 +81,9 @@ Use `-- --attacked-preview` to inspect the attacked-Glade story state, wings,
 Tal, and Gur. Use `-- --tiberius-preview` to begin in the final region. Automated
 visual checks can use `--capture-glade`, `--capture-school`,
 `--capture-tiberius`, `--capture-palace`, `--capture-menu`, and
-`--capture-cloudwalk`; `--capture-forest` provides the original-footage forest
-comparison angle. The PNGs are written under `/tmp/`.
+`--capture-cloudwalk`; `--capture-level-up`, `--capture-shop`, and
+`--capture-cloud-wheel` cover the new gameplay presentations. `--capture-forest`
+provides the original-footage forest comparison angle. The PNGs are written under `/tmp/`.
 
 Named cast members now use original modular low-poly character models with
 separate faces, hair, clothing, limbs, armguards, wings, and animation hooks.
@@ -91,6 +94,17 @@ horizontal layout uses a `1.8x` world-span multiplier, while recovered Spark
 placements use a `1.1x` source-layout scale. The school challenges occupy seven
 distinct districts instead of one compact row, and Tiberius's territory is a
 full desert-and-palace region.
+
+The former open Cloud Maze pickup circle is now a staged Cloud Wheel puzzle.
+Thirty-one cloud platforms form an outer jumping ring and upper climbing spiral;
+the player must recover the Gale and Storm keys, reach their switches, open two
+physical gates, survive falls, and descend into the unlocked Wheel Heart vault.
+
+Cloud coins and weapons are functional progression systems rather than unused
+save fields. Enemies and challenges award coins, the HUD and field menu display
+the balance and equipped weapon, and Nim's village armory sells the original
+Basic Sword and Crystal Sword tiers. Purchased weapons appear in Cadin's hand and change regular
+attack damage, reach, and timing.
 
 Ground is generated as triangulated heightfields with walkable collision rather
 than one giant box. Broad hills, campus ridges, forest rises, and desert dunes
@@ -136,8 +150,10 @@ attacked Glade, and Tiberius's territory.
 The remake also includes an original replacement soundtrack organized around
 the cue roles recovered from the Spark levels: Glade exploration, school
 challenges, attacked Glade, Tiberius's territory, and boss combat. `AudioManager`
-crossfades automatically as the world and quests change. Twelve original sound
-effects cover combat, damage, jumping, pickups, doors, portals, sentries,
+crossfades automatically as the world and quests change. A dedicated 4.8-second
+level-up fanfare ducks the exploration score while the full-screen ascension
+presentation is visible. Sixteen original sound effects cover combat, coins,
+purchases, switches, damage, jumping, pickups, doors, portals, sentries,
 interaction, quest completion, and leveling. See
 [`game/assets/audio/README.md`](game/assets/audio/README.md) for provenance and
 the deterministic regeneration command.

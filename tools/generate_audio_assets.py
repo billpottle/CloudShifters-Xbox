@@ -83,7 +83,13 @@ SFX_DURATIONS = {
     "level_up": 1.5,
     "interact": 0.18,
     "locked": 0.42,
+    "melee_swing": 0.32,
+    "coin": 0.48,
+    "purchase": 0.95,
+    "switch": 0.72,
 }
+
+ADDITION_SFX = {"melee_swing", "coin", "purchase", "switch"}
 
 
 def midi_frequency(note: int) -> float:
@@ -191,6 +197,65 @@ def write_sfx(path: Path, cue: str, duration: float) -> None:
     write_wave(path, pcm, channels=2)
 
 
+def write_level_up_fanfare(path: Path) -> None:
+    """Write a short, non-looping orchestral celebration for the level-up screen."""
+    duration = 4.8
+    frame_count = int(duration * SAMPLE_RATE)
+    pcm = array("h")
+    chords = ((60, 64, 67), (65, 69, 72), (67, 71, 74), (72, 76, 79))
+    melody = (72, 76, 79, 84, 81, 84, 88, 91)
+    noise_state = 0x1E7E1
+    for frame in range(frame_count):
+        t = frame / SAMPLE_RATE
+        progress = t / duration
+        chord_index = min(3, int(progress * 4.0))
+        chord_local = (progress * 4.0) % 1.0
+        chord = chords[chord_index]
+        swell = math.sin(math.pi * min(1.0, chord_local * 1.18)) ** 0.7
+        brass_left = 0.0
+        brass_right = 0.0
+        for index, note in enumerate(chord):
+            frequency = midi_frequency(note)
+            phase = TAU * frequency * t
+            tone = math.sin(phase) + 0.24 * math.sin(phase * 2.0) + 0.08 * math.sin(phase * 3.0)
+            brass_left += tone * (1.0 if index != 1 else 0.76)
+            brass_right += tone * (1.0 if index != 0 else 0.76)
+        brass_left *= 0.16 * swell / len(chord)
+        brass_right *= 0.16 * swell / len(chord)
+
+        melody_step = min(len(melody) - 1, int(progress * len(melody)))
+        melody_local = (progress * len(melody)) % 1.0
+        lead_frequency = midi_frequency(melody[melody_step])
+        lead_envelope = max(0.0, smooth_gate(melody_local, 1.0, 0.035, 0.24))
+        lead = (
+            math.sin(TAU * lead_frequency * t)
+            + 0.18 * math.sin(TAU * lead_frequency * 2.0 * t)
+        ) * lead_envelope * 0.22
+
+        beat = t / 0.4
+        beat_local = (beat % 1.0) * 0.4
+        kick = math.sin(TAU * (78.0 - 30.0 * min(1.0, beat_local * 4.0)) * beat_local)
+        kick *= math.exp(-beat_local * 13.0) * (0.13 if int(beat) % 2 == 0 else 0.07)
+        noise_state = (1664525 * noise_state + 1013904223) & 0xFFFFFFFF
+        noise = (((noise_state >> 8) & 0xFFFF) / 32767.5) - 1.0
+        cymbal = noise * math.exp(-t * 1.8) * 0.09
+        if t > 3.55:
+            cymbal += noise * math.exp(-(t - 3.55) * 2.4) * 0.12
+
+        edge = min(1.0, t / 0.025, (duration - t) / 0.3)
+        finale = 1.0 + 0.18 * smoothstep(0.72, 1.0, progress)
+        left = (brass_left + lead * 0.94 + kick + cymbal) * edge * finale
+        right = (brass_right + lead + kick + cymbal * 0.82) * edge * finale
+        pcm.append(clamp_sample(left * 0.9))
+        pcm.append(clamp_sample(right * 0.9))
+    write_wave(path, pcm, channels=2)
+
+
+def smoothstep(edge0: float, edge1: float, value: float) -> float:
+    normalized = max(0.0, min(1.0, (value - edge0) / max(1e-6, edge1 - edge0)))
+    return normalized * normalized * (3.0 - 2.0 * normalized)
+
+
 def sfx_value(cue: str, t: float, duration: float, progress: float, noise: float) -> float:
     if cue == "aura_strike":
         frequency = 900.0 * (1.0 - progress) + 105.0
@@ -231,6 +296,29 @@ def sfx_value(cue: str, t: float, duration: float, progress: float, noise: float
     if cue == "locked":
         pulse = math.exp(-((t - 0.08) / 0.035) ** 2) + math.exp(-((t - 0.24) / 0.04) ** 2)
         return (math.sin(TAU * 105.0 * t) + noise * 0.35) * pulse * 0.62
+    if cue == "melee_swing":
+        frequency = 540.0 - 390.0 * progress
+        return (
+            noise * 0.32 + math.sin(TAU * frequency * t) * 0.42
+        ) * math.sin(math.pi * progress) * math.exp(-t * 3.2)
+    if cue == "coin":
+        step = min(2, int(progress * 3.0))
+        frequency = midi_frequency((79, 83, 88)[step])
+        local = (progress * 3.0) % 1.0
+        return (
+            math.sin(TAU * frequency * t) + 0.42 * math.sin(TAU * frequency * 2.02 * t)
+        ) * math.exp(-local * 4.0) * 0.52
+    if cue == "purchase":
+        step = min(3, int(progress * 4.0))
+        frequency = midi_frequency((64, 67, 72, 76)[step])
+        local = (progress * 4.0) % 1.0
+        return (
+            math.sin(TAU * frequency * t) + 0.22 * math.sin(TAU * frequency * 1.5 * t)
+        ) * math.exp(-local * 2.4) * 0.58
+    if cue == "switch":
+        thunk = math.sin(TAU * (82.0 - 28.0 * progress) * t) * math.exp(-t * 7.0)
+        chime = math.sin(TAU * 660.0 * t) * math.exp(-max(0.0, t - 0.18) * 5.5)
+        return thunk * 0.62 + chime * (0.22 if t > 0.18 else 0.0)
     return 0.0
 
 
@@ -256,6 +344,11 @@ def encode_ogg(source: Path, destination: Path, quality: int) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", type=Path, default=Path("game/assets/audio"))
+    parser.add_argument(
+        "--additions-only",
+        action="store_true",
+        help="Generate only the newer gameplay cues without rewriting existing assets.",
+    )
     args = parser.parse_args()
     if shutil.which("ffmpeg") is None:
         raise SystemExit("ffmpeg is required to encode the generated OGG assets")
@@ -265,15 +358,28 @@ def main() -> int:
     sfx_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cloud-shifters-audio-") as temporary:
         temp_dir = Path(temporary)
-        for cue, config in MUSIC.items():
-            wav_path = temp_dir / f"{cue}.wav"
-            write_music(wav_path, config)
-            encode_ogg(wav_path, music_dir / f"{cue}.ogg", quality=4)
-        for cue, duration in SFX_DURATIONS.items():
+        if not args.additions_only:
+            for cue, config in MUSIC.items():
+                wav_path = temp_dir / f"{cue}.wav"
+                write_music(wav_path, config)
+                encode_ogg(wav_path, music_dir / f"{cue}.ogg", quality=4)
+        fanfare_wav = temp_dir / "level_up_fanfare.wav"
+        write_level_up_fanfare(fanfare_wav)
+        encode_ogg(fanfare_wav, music_dir / "level_up_fanfare.ogg", quality=5)
+        sfx_to_generate = (
+            {cue: SFX_DURATIONS[cue] for cue in ADDITION_SFX}
+            if args.additions_only
+            else SFX_DURATIONS
+        )
+        for cue, duration in sfx_to_generate.items():
             wav_path = temp_dir / f"{cue}.wav"
             write_sfx(wav_path, cue, duration)
             encode_ogg(wav_path, sfx_dir / f"{cue}.ogg", quality=5)
-    print(f"Generated {len(MUSIC)} music loops and {len(SFX_DURATIONS)} effects in {args.output}")
+    print(
+        f"Generated level-up fanfare and {len(sfx_to_generate)} effects in {args.output}"
+        if args.additions_only
+        else f"Generated {len(MUSIC)} music loops, a fanfare, and {len(SFX_DURATIONS)} effects in {args.output}"
+    )
     return 0
 
 
