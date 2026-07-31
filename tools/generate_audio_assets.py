@@ -75,6 +75,7 @@ SFX_DURATIONS = {
     "enemy_hit": 0.24,
     "player_hurt": 0.42,
     "jump": 0.28,
+    "splash": 0.55,
     "pickup": 0.5,
     "quest_complete": 1.25,
     "portal": 1.1,
@@ -89,7 +90,7 @@ SFX_DURATIONS = {
     "switch": 0.72,
 }
 
-ADDITION_SFX = {"melee_swing", "coin", "purchase", "switch"}
+ADDITION_SFX = {"melee_swing", "coin", "purchase", "switch", "splash"}
 
 
 def midi_frequency(note: int) -> float:
@@ -267,6 +268,12 @@ def sfx_value(cue: str, t: float, duration: float, progress: float, noise: float
     if cue == "jump":
         frequency = 180.0 + 620.0 * progress
         return math.sin(TAU * frequency * t) * math.sin(math.pi * progress) * 0.65
+    if cue == "splash":
+        water_noise = noise * math.exp(-t * 5.8) * 0.52
+        bubble_frequency = 210.0 - 118.0 * progress
+        bubble = math.sin(TAU * bubble_frequency * t) * math.sin(math.pi * progress) * 0.3
+        droplets = math.sin(TAU * (720.0 + 180.0 * progress) * t) * math.exp(-t * 11.0) * 0.12
+        return water_noise + bubble + droplets
     if cue == "pickup":
         step = min(2, int(progress * 3.0))
         local = (progress * 3.0) % 1.0

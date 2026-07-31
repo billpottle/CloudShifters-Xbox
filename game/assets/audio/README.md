@@ -16,7 +16,7 @@ Music states:
 
 The `sfx` directory covers regular and Aura attacks, impacts, player damage,
 jumping, coins, purchases, switches, pickups, quest completion, portals, sentry
-alerts, gates, leveling, interaction, and locked objects. All assets are stereo
+alerts, gates, leveling, interaction, locked objects, and river/lake splashes. All assets are stereo
 OGG Vorbis at 32 kHz.
 
 Regenerate the complete library with:
@@ -25,5 +25,5 @@ Regenerate the complete library with:
 python3 tools/generate_audio_assets.py
 ```
 
-Use `--additions-only` to regenerate only the fanfare and newer combat/economy
+Use `--additions-only` to regenerate only the fanfare and newer combat/economy/water
 effects without rewriting the existing soundtrack.

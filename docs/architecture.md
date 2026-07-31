@@ -31,6 +31,16 @@ Godot scenes are implementation units, not player-facing levels. Characters,
 props, UI, encounters, buildings, region chunks, and state overlays may each be
 their own reusable scene.
 
+At runtime, the Glade hub remains resident. Glade High School is constructed
+only when Cadin crosses its open gate and is released when he returns through
+the gate or finishes the school act. Tiberius's territory is constructed only
+when its story portal is used; the Glade presentation is hidden while that
+region is active and the territory is released on return. Campaign flags,
+quests, inventory, and checkpoints stay in `GameState`, so unloading geometry
+does not unload progress. A full-screen, input-blocking cloud-shift presentation
+covers each region handoff. The recovered-layout diagnostic geometry is also
+lazy and is not built until its development toggle is used.
+
 ## Open content layer
 
 Canonical source and authored content should use:
@@ -56,10 +66,18 @@ remains available.
 
 `PropFactory` is the replacement-art boundary between recovered catalog intent
 and distributable geometry. It classifies source URLs and creates reusable
-low-poly houses, architectural parts, vegetation, rocks, clouds, containers,
-lights, dungeon pieces, banners, and figures. A generic modeled relic is the
+low-poly architectural parts, vegetation, rocks, clouds, containers, lights,
+dungeon pieces, banners, and figures. A generic modeled relic is the
 fallback, so every recovered visible placement has an open representation even
 before it receives a bespoke asset.
+
+The Glade houses now exercise that replacement boundary with three compact
+Blender-authored GLBs: roundhouse, workshop, and tower-home. `WorldRoot` places
+two of each along the central path, rotates their doors toward the road, and
+uses another workshop behind Arthur's smaller weapon-and-leather stall. The assets are joined
+per building so the richer silhouettes add seven mesh instances rather than
+hundreds of runtime primitive nodes; `PropFactory` adds coarse static collision
+and semantic groups after instantiation.
 
 The factory also owns the original painted-fantasy material set: Glade grass,
 castle stone, dark timber, and Tiberius sand. Materials use triplanar mapping so
@@ -74,7 +92,8 @@ or save state.
 
 `WorldVisualFactory` owns non-gameplay presentation layers that can be shared by
 authored and recovered environments. It creates alpha-matted billboard cloud
-banks, shader-animated water and void currents, instanced meadow tufts, and GPU
+banks, shader-animated elliptical lakes, curved river ribbons, void currents,
+instanced meadow tufts, and GPU
 particle fields for fireflies, academy magic, embers, and Tiberius void dust.
 `WorldRoot` combines those layers with a procedural sky, filmic tone mapping,
 distance fog, and warm/cool directional lighting. This keeps visual polish
@@ -89,10 +108,46 @@ overlay, avoiding accidental composition conflicts with the finished Glade.
 
 `TerrainFactory` builds reusable triangulated heightfields, organic ground
 patches, and Catmull-Rom path ribbons at runtime. Heightfields use smooth sampled
-normals and concave static collision, giving the Glade, campus perimeter, forest
-rise, and Tiberius dunes gradual walkable elevation. Quest corridors stay near
+normals and concave static collision. The expanded Glade combines a single
+250-by-410-unit landform with stronger forest ridges, a carved river channel,
+a deep Mist Lake basin, and three separately sculpted, painted, collision-backed
+cloud shelves. Quest corridors stay near
 their authored height so existing encounters remain stable while surrounding
 landforms can rise independently.
+
+The western Glade includes the climbable `SkyreachMountain`, a separate
+collision-backed heightfield blended over the resident terrain. Its broad
+elliptical rise uses an irregular silhouette, slope-aware grass/rock triplanar
+material, and a painted switchback whose sampled grade remains below the normal
+character floor limit. The summit connects to four overlapping painted cloud
+heightfields, producing a no-wings-required bridge to a high overlook aimed
+back toward the village. Curated trees, outcrops, cloud understructure, mist,
+and a summit arch keep the ascent visually legible from ground level.
+
+Shimmerbrook's headwater is a terrain-grounded rock spring with translucent
+particle spray. It deliberately does not use a vertical billboard waterfall:
+waterfalls are only appropriate when a modeled cliff, lip, falling sheet, and
+receiving pool support the silhouette.
+
+Water gameplay is separated from rendering. `WaterVolume` areas identify shallow
+and deep regions; the player selects the deepest overlapping contact, reduces
+speed while wading or swimming, applies buoyancy in deep water, and emits pooled
+audio/visual splash feedback while moving. This keeps the same river and lake
+geometry usable with future higher-detail water shaders.
+
+The outer forests use dedicated Blender-authored creature GLBs rather than the
+humanoid enemy visual. `GladeStormbird` is a giant round blue-and-white aerial
+creature with separate wing and talon animation roots; `BrambleBoar` is a dark,
+bristled charging quadruped with separate head and leg roots. Their reusable
+combat scenes retain the shared health, pursuit, damage, reward, and minimap
+interfaces while `ForestCreatureVisual` supplies species-specific movement,
+attack, and hit animation.
+
+World-edge recovery is player progression rather than a silent teleport. A
+wingless fall below the safe cloud layer increments `GameState.player.rescues`
+and returns Cadin to the last checkpoint after a short recovery presentation.
+Wings extend the fall threshold substantially; falling beneath that lower layer
+still records a rescue. Cloud Wheel misses use the same rescue API and counter.
 
 The third-person camera orbits independently from the character and drives
 camera-relative movement. Mouse motion and the controller right stick adjust
@@ -104,7 +159,7 @@ front of walls and terrain instead of clipping through them.
 
 `PlayerStatusPanel` draws the gameplay status cluster as resolution-independent
 vector UI: a dimensional level crest, a canonical cinematic Cadin portrait inside a
-layered metal medallion, a crystal-wing backplate, nameplate, rescues, cumulative
+layered metal medallion, a crystal-wing backplate, nameplate, rescue count, cumulative
 experience, health, and aura. Each resource track has an opaque inset, specular
 band, lower occlusion pass, and independent value hierarchy so it remains
 readable over bright sky and dark terrain. Level thresholds reproduce the values
@@ -128,12 +183,14 @@ The HUD keeps persistent information compact. Objectives are short counters at
 the top center, dialogue is a temporary upper-right panel, and interaction
 prompts appear near the bottom only while relevant. Preservation metadata,
 region diagnostics, control instructions, and build slogans are not rendered
-during gameplay.
+during gameplay. The status panel shows currency but deliberately omits equipped
+weapon text; weapon identity and illustrated selection remain in the armory and
+field-menu equipment pages.
 
 `Minimap` is a custom-drawn, north-up local navigation view bound to `WorldRoot`
-and the player. It projects authored world positions around Cadin, fills an
-authored regional land silhouette with a contrasting shoreline and surrounding
-void, draws a simplified route network, edge-clamps distant landmarks, rotates
+and the player. It projects authored world positions around Cadin, uses a stable
+local terrain disc for the expanded Glade, draws Mist Lake and Shimmerbrook into
+the simplified route network, edge-clamps distant landmarks, rotates
 the player arrow from the character's visual heading, and layers nearby live
 enemies over quest-aware destination markers. Region-specific ranges and
 palettes keep the large school and Tiberius layouts readable without exposing
@@ -147,7 +204,7 @@ overlapping action sounds. Region context selects Glade, school, attacked, or
 Tiberius ambience; active Ins Kade, Cypher, and Tiberius quests temporarily
 select the boss loop.
 
-The five music loops and twelve effects are original synthesized replacements,
+The five music loops, level-up fanfare, and seventeen effects are original synthesized replacements,
 stored as compact 32 kHz stereo OGG Vorbis assets. Recovered Spark sound names
 define functional categories only; no proprietary waveform is loaded or
 shipped. `tools/generate_audio_assets.py` deterministically rebuilds the library
@@ -157,6 +214,11 @@ Headless tests load and validate every stream, transition, and event counter but
 skip actual playback because Godot's dummy audio driver cannot consume buffers.
 Rendered desktop runs additionally assert that both the music and effect players
 enter the playing state through the real audio driver.
+
+`--streaming-benchmark` records resident, school-active, Tiberius-active, and
+all-regions-equivalent node, collision, construction-time, and static-memory
+snapshots. It then releases both streamed regions and verifies that the scene
+returns to the Glade-only node footprint.
 
 ## Runtime systems
 
@@ -176,6 +238,10 @@ Named NPCs use an original modular low-poly rig assembled from open, text-native
 Godot resources. Cadin is the first Blender-authored replacement and establishes
 the glTF pipeline for upgrading the remaining cast without proprietary Spark
 models. The procedural rig remains useful for NPC iteration and as a fallback.
+Ambient villagers use the same separated visual and interaction boundary. Sara
+and Lynn are static interactables with rotating manuscript-grounded dialogue and
+branches for the attacked-Glade and earned-wings story states; adding residents therefore
+does not create new quest or save dependencies.
 
 The visual node is deliberately separate from collision and gameplay scripts.
 That separation allows each procedural character to be replaced by a

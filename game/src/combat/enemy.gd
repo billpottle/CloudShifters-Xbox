@@ -19,6 +19,7 @@ var health := 100
 var attack_cooldown := 0.0
 var gravity: float = float(ProjectSettings.get_setting("physics/3d/default_gravity", 18.0))
 @onready var health_label: Label3D = get_node_or_null("Health")
+@onready var creature_visual: Node3D = get_node_or_null("Visual")
 
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func _physics_process(delta: float) -> void:
 	var players := get_tree().get_nodes_in_group("player")
 	if players.is_empty():
 		move_and_slide()
+		_update_visual_movement()
 		return
 	var player := players[0] as Node3D
 	var offset := player.global_position - global_position
@@ -56,12 +58,15 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, move_speed * delta * 3.0)
 		velocity.z = move_toward(velocity.z, 0.0, move_speed * delta * 3.0)
 	move_and_slide()
+	_update_visual_movement()
 
 
 func take_damage(amount: int) -> void:
 	if amount > 0 and health > 0:
 		var pitch_variation := float(abs(String(enemy_id).hash()) % 7) * 0.012
 		AudioManager.play_sfx("enemy_hit", 0.96 + pitch_variation)
+		if is_instance_valid(creature_visual) and creature_visual.has_method("play_hit"):
+			creature_visual.play_hit()
 	health = maxi(0, health - maxi(amount, 0))
 	_update_health_label()
 	if health <= 0:
@@ -83,3 +88,8 @@ func take_damage(amount: int) -> void:
 func _update_health_label() -> void:
 	if health_label != null:
 		health_label.text = "%d / %d" % [health, max_health]
+
+
+func _update_visual_movement() -> void:
+	if is_instance_valid(creature_visual) and creature_visual.has_method("set_movement"):
+		creature_visual.set_movement(Vector2(velocity.x, velocity.z).length())

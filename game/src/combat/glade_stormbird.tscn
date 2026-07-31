@@ -1,0 +1,47 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/combat/enemy.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://src/combat/forest_creature_visual.gd" id="2_visual"]
+[ext_resource type="PackedScene" path="res://assets/art/blender/creatures/glade_stormbird.glb" id="3_model"]
+
+[sub_resource type="CapsuleShape3D" id="StormbirdShape"]
+radius = 1.2
+height = 3.9
+
+[node name="GladeStormbird" type="CharacterBody3D" groups=["forest_creature_enemy", "stormbird_enemy"]]
+script = ExtResource("1_enemy")
+max_health = 125
+move_speed = 3.35
+detection_range = 22.0
+attack_range = 3.4
+damage = 18
+enemy_id = &"glade_stormbird"
+defeated_flag = &""
+experience_reward = 20
+gold_reward = 17
+defeat_message = ""
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 1.95, 0)
+shape = SubResource("StormbirdShape")
+
+[node name="Visual" type="Node3D" parent="."]
+script = ExtResource("2_visual")
+creature_kind = "stormbird"
+
+[node name="StormbirdModel" parent="Visual" instance=ExtResource("3_model")]
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 4.65, 0)
+text = "GLADE STORMBIRD"
+font_size = 44
+outline_size = 9
+billboard = 1
+
+[node name="Health" type="Label3D" parent="."]
+position = Vector3(0, 5.08, 0)
+text = "125 / 125"
+font_size = 32
+modulate = Color(0.64, 0.88, 1, 1)
+outline_size = 7
+billboard = 1

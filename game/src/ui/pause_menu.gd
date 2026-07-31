@@ -208,7 +208,7 @@ func _build_status_column() -> Control:
 	section.add_theme_color_override("font_color", Color(0.28, 0.82, 1.0))
 	column.add_child(section)
 	column.add_child(_value_row("level", "LEVEL"))
-	column.add_child(_value_row("gold", "CLOUD COINS"))
+	column.add_child(_value_row("gold", "AROS"))
 	column.add_child(_value_row("weapon", "EQUIPPED"))
 	health_bar = _progress_row(column, "HEALTH", Color(0.9, 0.075, 0.11), "health")
 	aura_bar = _progress_row(column, "AURA", Color(0.05, 0.5, 1.0), "aura")

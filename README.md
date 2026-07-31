@@ -60,12 +60,26 @@ Run the Godot smoke test with a Godot 4.7 executable:
 godot --headless --path game -- --smoke-test
 ```
 
+Run the lightweight region-streaming benchmark with:
+
+```sh
+godot --headless --path game -- --streaming-benchmark
+```
+
+The Glade is the resident hub. The school loads when its gate is crossed and is
+freed on return; Tiberius's territory loads through its story portal and is
+freed when Cadin returns to the Glade. A full-screen cloud-shift loading card
+covers both handoffs while global quest and inventory state remains resident.
+
 Prototype controls are `WASD` or the arrow keys to move, `Ctrl`/`Shift` or the
 controller left-stick click to sprint, and `E` to interact. `F`, `J`, left-click,
 or controller B performs a regular punch or equipped-weapon strike. Hold `G` or
 controller Y and release to fire a charged Aura Burst; regular hits restore Aura.
 `Space` jumps, `T` previews the attacked Glade state, `R` shows or hides the
 recovered source layout, and `F5` saves.
+Shimmerbrook is shallow enough to wade across and produces moving splash rings;
+Mist Lake has a shallow shoreline and a deep center where Cadin automatically
+swims and can use Jump to push upward.
 Press `M`, `Esc`, or controller Start for the field menu. Navigate it with
 `W`/`S`, arrow keys, the left stick, or the D-pad; select with `E`, Enter, Space, or controller
 A; and go back with `Esc` or controller B.
@@ -74,6 +88,10 @@ wheel or D-pad up/down to zoom, and press `Q` or the right stick to recenter.
 The spring-arm camera automatically moves forward when scenery blocks the view.
 After earning wings, hold `Shift` or the controller right bumper to fly; use
 `Ctrl` or the controller left-stick click when you want to keep sprinting on the ground.
+Falling below the cloud edge without wings now triggers a rescue, returns Cadin
+to his last safe checkpoint, restores health, and increments the HUD's persistent
+`RESCUED` counter. Wings provide a substantially deeper recovery window, but a
+fall beneath the lower cloud layer still requires rescue.
 
 For development, append `-- --school-preview` to the Godot command to begin at
 the connected school campus without playing through the Glade opening first.
@@ -81,8 +99,11 @@ Use `-- --attacked-preview` to inspect the attacked-Glade story state, wings,
 Tal, and Gur. Use `-- --tiberius-preview` to begin in the final region. Automated
 visual checks can use `--capture-glade`, `--capture-school`,
 `--capture-tiberius`, `--capture-palace`, `--capture-menu`, and
-`--capture-cloudwalk`; `--capture-level-up`, `--capture-shop`, and
-`--capture-cloud-wheel` cover the new gameplay presentations. `--capture-forest`
+`--capture-cloudwalk`; `--capture-level-up`, `--capture-shop`,
+`--capture-creatures`, `--capture-skyreach`, and
+`--capture-cloud-wheel` cover the new gameplay presentations. `--capture-loading`
+renders the region handoff card; `--capture-mist-lake`, `--capture-river`, and
+`--capture-spring` cover Glade's water features, while `--capture-forest`
 provides the original-footage forest comparison angle. The PNGs are written under `/tmp/`.
 
 Named cast members now use original modular low-poly character models with
@@ -95,15 +116,42 @@ placements use a `1.1x` source-layout scale. The school challenges occupy seven
 distinct districts instead of one compact row, and Tiberius's territory is a
 full desert-and-palace region.
 
+The resident Glade is now a 250-by-410 authored-unit landscape with layered
+forest ridges, two outer woodlands, ten optional forest encounters, a winding
+shallow river, swimmable Mist Lake, and three elevated cloud-terrain districts.
+Its central settlement uses seven compact Blender-authored buildings rather
+than the former repeated white boxes: roundhouses, broad workshops, and tall
+lookout homes share hardened pearlescent cloud walls, carved timber, glowing
+windows, and layered orange roofs, while retaining distinct silhouettes.
+Arthur's canonical outfitter is part of that architecture with a smaller
+road-facing weapon-and-leather stall. Sara and Lynn add manuscript-grounded
+village conversation, including story-aware behavior after the attack and after
+Cadin earns wings.
+The forest encounters are now four enormous Blender-authored Glade Stormbirds
+and six charging Bramble Boars, with articulated wing, stride, attack, and hit
+reactions rather than recolored humanoid placeholders. Shimmerbrook begins in a
+rock-lined spring and animated spray; the former unsupported waterfall card has
+been removed.
+Skyreach rises above the western side of the village as a fully collision-backed
+mountain rather than distant scenery. A long painted switchback climbs roughly
+31 vertical units to a stone summit arch, then four overlapping sculpted cloud
+ledges form a walkable sky bridge toward an overlook where the village, river,
+school gate, forests, and rainbows remain visible below. The route and overlook
+also appear on the Glade minimap.
+Cloud districts use collision-backed sculpted heightfields with original painted
+cloud art, relics, rocks, mist, and architectural landmarks rather than a row of
+primitive stepping puffs.
+
 The former open Cloud Maze pickup circle is now a staged Cloud Wheel puzzle.
 Thirty-one cloud platforms form an outer jumping ring and upper climbing spiral;
 the player must recover the Gale and Storm keys, reach their switches, open two
 physical gates, survive falls, and descend into the unlocked Wheel Heart vault.
 
-Cloud coins and weapons are functional progression systems rather than unused
-save fields. Enemies and challenges award coins, the HUD and field menu display
-the balance and equipped weapon, and Nim's village armory sells the original
-Basic Sword and Crystal Sword tiers. Purchased weapons appear in Cadin's hand and change regular
+The canonical aros currency and weapons are functional progression systems
+rather than unused save fields. Enemies and challenges award aros, the HUD
+displays the balance, and Arthur's illustrated village outfitter sells the
+original Basic Sword and Crystal Sword tiers. Purchased weapons appear in
+Cadin's hand and change regular
 attack damage, reach, and timing.
 
 Ground is generated as triangulated heightfields with walkable collision rather
@@ -125,7 +173,7 @@ default view.
 The gameplay HUD keeps the hierarchy visible in the preserved playthrough while
 rebuilding it as a more dimensional crystal-wing interface: an upper-left level
 crest, encyclopedia-aligned cinematic Cadin medallion, cumulative green experience bar,
-red health bar, blue aura bar, and protected-rescues counter. Layered glass,
+red health bar, blue aura bar, and cumulative rescue counter. Layered glass,
 metal, specular highlights, and opaque resource tracks remain readable over both
 bright and dark regions. Permanent development text has been removed. Compact
 quest counters remain near the top center, dialogue uses the upper-right message

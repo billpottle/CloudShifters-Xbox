@@ -58,3 +58,47 @@ asset-pack preview. Godot keeps collision, distance fading, and placement in
 runtime, and layers a lightweight animated fire shader and instanced embers over
 the solid campfire model. Joining each prop by material keeps the richer art to
 one mesh node per placement.
+
+## Glade creature pack
+
+`glade_creatures.blend` contains two original forest enemies derived from the
+broad silhouettes and palette roles visible in the preserved playthrough: a
+huge round blue-and-white Glade Stormbird and a dark Bramble Boar. Both remain
+wholly new meshes and materials. Named empty roots preserve the stormbird's
+wings and talons and the boar's head and four legs as independent runtime
+animation controls.
+
+Run the deterministic builder from the repository root:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python tools/blender/build_glade_creatures.py
+```
+
+It writes the editable `.blend`, one compact GLB per creature under
+`game/assets/art/blender/creatures`, and a studio preview. Godot owns collision,
+combat statistics, encounter placement, and lightweight procedural animation
+in the two creature scenes and `ForestCreatureVisual`.
+
+## Glade village building pack
+
+`glade_village_buildings.blend` contains three original settlement silhouettes:
+a rounded cottage, a wider awning-front workshop, and a two-story lookout home.
+They combine manuscript canon and the broad painted-fantasy language visible in
+the preserved footage—hardened iridescent cloud walls, heavy layered orange
+roofs, dark carved timber, small glowing
+windows, asymmetrical chimneys, and horn-like roof finials—without copying any
+proprietary mesh or texture.
+
+Run the deterministic builder from the repository root:
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup \
+  --python tools/blender/build_glade_village_buildings.py
+```
+
+It writes three joined GLBs under `game/assets/art/blender/village`, the editable
+`.blend` source, and a studio preview. Each placed building is one mesh node with
+material slots; `PropFactory` owns variant selection, distance fading, placement,
+and simple collision. The Glade uses two of each home plus a third workshop for
+Arthur's road-facing outfitter.

@@ -1,0 +1,47 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/combat/enemy.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://src/combat/forest_creature_visual.gd" id="2_visual"]
+[ext_resource type="PackedScene" path="res://assets/art/blender/creatures/bramble_boar.glb" id="3_model"]
+
+[sub_resource type="CapsuleShape3D" id="BrambleBoarShape"]
+radius = 0.72
+height = 1.75
+
+[node name="BrambleBoar" type="CharacterBody3D" groups=["forest_creature_enemy", "bramble_boar_enemy"]]
+script = ExtResource("1_enemy")
+max_health = 68
+move_speed = 3.7
+detection_range = 14.5
+attack_range = 1.9
+damage = 11
+enemy_id = &"bramble_boar"
+defeated_flag = &""
+experience_reward = 9
+gold_reward = 8
+defeat_message = ""
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.875, 0)
+shape = SubResource("BrambleBoarShape")
+
+[node name="Visual" type="Node3D" parent="."]
+script = ExtResource("2_visual")
+creature_kind = "bramble_boar"
+
+[node name="BrambleBoarModel" parent="Visual" instance=ExtResource("3_model")]
+
+[node name="Name" type="Label3D" parent="."]
+position = Vector3(0, 2.65, 0)
+text = "BRAMBLE BOAR"
+font_size = 42
+outline_size = 8
+billboard = 1
+
+[node name="Health" type="Label3D" parent="."]
+position = Vector3(0, 3.03, 0)
+text = "68 / 68"
+font_size = 30
+modulate = Color(1, 0.48, 0.38, 1)
+outline_size = 7
+billboard = 1

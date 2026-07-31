@@ -4,6 +4,11 @@ extends Control
 signal closed
 
 const WEAPON_IDS: Array[StringName] = [&"fists", &"basic_sword", &"crystal_sword"]
+const WEAPON_ART := {
+	&"fists": preload("res://assets/ui/weapons/stormforged_fists.png"),
+	&"basic_sword": preload("res://assets/ui/weapons/basic_sword.png"),
+	&"crystal_sword": preload("res://assets/ui/weapons/crystal_sword.png"),
+}
 
 var balance_label: Label
 var feedback_label: Label
@@ -50,9 +55,15 @@ func close_menu() -> void:
 
 
 func shop_snapshot() -> Dictionary:
+	var illustrated_cards := 0
+	for button in weapon_buttons:
+		if button.icon != null:
+			illustrated_cards += 1
 	return {
 		"ready": weapon_buttons.size() == WEAPON_IDS.size(),
 		"weapon_count": weapon_buttons.size(),
+		"weapon_images": illustrated_cards,
+		"illustrated_cards": illustrated_cards == WEAPON_IDS.size(),
 		"currency_visible": is_instance_valid(balance_label),
 		"controller_navigation": (
 			_action_has_joy_button(&"menu_confirm", JOY_BUTTON_A)
@@ -111,7 +122,7 @@ func _build_interface() -> void:
 	kicker.add_theme_color_override("font_color", Color(0.42, 0.72, 0.9))
 	title_stack.add_child(kicker)
 	var title := Label.new()
-	title.text = "NIM'S STORMFORGED ARMORY"
+	title.text = "ARTHUR'S GLADE OUTFITTER"
 	title.add_theme_font_size_override("font_size", 32)
 	title.add_theme_color_override("font_color", Color(1.0, 0.78, 0.31))
 	_outline_label(title, 6)
@@ -138,6 +149,9 @@ func _build_interface() -> void:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(0, 112)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.icon = WEAPON_ART.get(weapon_id)
+		button.expand_icon = true
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.add_theme_font_size_override("font_size", 17)
 		button.add_theme_color_override("font_color", Color(0.9, 0.95, 0.98))
 		button.add_theme_color_override("font_hover_color", Color(1.0, 0.86, 0.42))
@@ -179,13 +193,13 @@ func _build_interface() -> void:
 func _refresh() -> void:
 	if weapon_buttons.is_empty():
 		return
-	balance_label.text = "◉  %d COINS" % int(GameState.player.get("gold", 0))
+	balance_label.text = "◉  %d AROS" % int(GameState.player.get("gold", 0))
 	var equipped := GameState.get_equipped_weapon_id()
 	for index in range(WEAPON_IDS.size()):
 		var weapon_id := WEAPON_IDS[index]
 		var definition: Dictionary = GameState.get_weapon_data(weapon_id)
 		var owned := GameState.owns_weapon(weapon_id)
-		var state := "EQUIPPED" if weapon_id == equipped else ("OWNED — EQUIP" if owned else "%d COINS" % int(definition.get("cost", 0)))
+		var state := "EQUIPPED" if weapon_id == equipped else ("OWNED — EQUIP" if owned else "%d AROS" % int(definition.get("cost", 0)))
 		weapon_buttons[index].text = "  %s\n  POWER %d     REACH %.1f     •     %s\n  %s" % [
 			str(definition.get("name", weapon_id)).to_upper(),
 			int(definition.get("damage", 0)),

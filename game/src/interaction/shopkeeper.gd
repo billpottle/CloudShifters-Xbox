@@ -15,11 +15,13 @@ func _ready() -> void:
 
 
 func interaction_text() -> String:
-	return "Browse Nim's weapon shop"
+	return "Browse Arthur's outfitter"
 
 
 func interact(_player: Node) -> void:
-	message_requested.emit("Nim: Spend cloud coins on weapons, then equip them here anytime.")
+	message_requested.emit(
+		"Arthur: Talvarian makes fine blades. I handle the leather, fittings, and sales here in town."
+	)
 	shop_requested.emit()
 
 
@@ -35,20 +37,20 @@ func _build_collision() -> void:
 
 func _build_visual() -> void:
 	var visual = HUMANOID_VISUAL.instantiate()
-	visual.name = "NimVisual"
-	visual.skin_color = Color(0.54, 0.31, 0.18)
-	visual.hair_color = Color(0.08, 0.035, 0.018)
-	visual.tunic_color = Color(0.12, 0.28, 0.48)
-	visual.trouser_color = Color(0.09, 0.08, 0.11)
+	visual.name = "ArthurVisual"
+	visual.skin_color = Color(0.62, 0.39, 0.23)
+	visual.hair_color = Color(0.22, 0.2, 0.17)
+	visual.tunic_color = Color(0.32, 0.2, 0.1)
+	visual.trouser_color = Color(0.09, 0.1, 0.13)
 	visual.boot_color = Color(0.2, 0.08, 0.035)
-	visual.accent_color = Color(1.0, 0.56, 0.08)
+	visual.accent_color = Color(0.16, 0.56, 0.78)
 	visual.has_beard = true
-	visual.heroic_proportions = true
+	visual.show_wings = true
 	visual.rotation.y = PI
 	add_child(visual)
 
 	var sign := Label3D.new()
-	sign.text = "NIM'S ARMORY\nWEAPONS  •  CLOUD COINS"
+	sign.text = "ARTHUR'S OUTFITTER\nWEAPONS  •  LEATHER  •  AROS"
 	sign.position = Vector3(0, 3.75, 0)
 	sign.font_size = 46
 	sign.modulate = Color(1.0, 0.76, 0.3)

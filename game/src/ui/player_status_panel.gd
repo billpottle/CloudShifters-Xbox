@@ -18,7 +18,6 @@ var aura := 10
 var max_aura := 10
 var rescues := 0
 var gold := 0
-var weapon_name := "STORMFORGED FISTS"
 
 
 func _ready() -> void:
@@ -38,8 +37,7 @@ func set_stats(
 	aura_value: int,
 	max_aura_value: int,
 	rescues_value: int,
-	gold_value: int,
-	weapon_name_value: String
+	gold_value: int
 ) -> void:
 	level = maxi(1, level_value)
 	experience = maxi(0, experience_value)
@@ -50,7 +48,6 @@ func set_stats(
 	max_aura = maxi(1, max_aura_value)
 	rescues = maxi(0, rescues_value)
 	gold = maxi(0, gold_value)
-	weapon_name = weapon_name_value.to_upper()
 	queue_redraw()
 
 
@@ -65,7 +62,6 @@ func status_snapshot() -> Dictionary:
 		"max_aura": max_aura,
 		"rescues": rescues,
 		"gold": gold,
-		"weapon": weapon_name,
 		"layered": true,
 		"visual_style": "stormforged_v3",
 	}
@@ -105,14 +101,14 @@ func _draw() -> void:
 		false
 	)
 	_draw_header()
-	_draw_equipment_strip()
+	_draw_currency_strip()
 	_draw_portrait_medallion()
 
 
-func _draw_equipment_strip() -> void:
+func _draw_currency_strip() -> void:
 	var plate := PackedVector2Array([
-		Vector2(118, 140), Vector2(425, 140), Vector2(442, 154),
-		Vector2(425, 171), Vector2(118, 171), Vector2(105, 155),
+		Vector2(118, 140), Vector2(213, 140), Vector2(226, 154),
+		Vector2(213, 171), Vector2(118, 171), Vector2(105, 155),
 	])
 	draw_colored_polygon(_offset_polygon(plate, Vector2(2, 3)), Color(0, 0, 0, 0.36))
 	draw_colored_polygon(plate, Color(0.025, 0.08, 0.14, 0.94))
@@ -120,8 +116,6 @@ func _draw_equipment_strip() -> void:
 	draw_circle(Vector2(128, 155), 9.0, Color(0.96, 0.69, 0.12))
 	draw_circle(Vector2(128, 155), 5.8, Color(0.52, 0.25, 0.035))
 	_draw_text(str(gold), Vector2(143, 161), 16, Color(1.0, 0.84, 0.37))
-	_draw_text("EQUIPPED", Vector2(214, 151), 8, Color(0.42, 0.76, 0.94))
-	_draw_right_text(weapon_name, Vector2(424, 166), 13, Color(0.92, 0.96, 1.0))
 
 
 func _draw_soft_shadow() -> void:

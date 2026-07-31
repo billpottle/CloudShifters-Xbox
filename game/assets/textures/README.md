@@ -19,9 +19,15 @@ asset was extracted or redistributed.
   used on natural rock clusters and campfire stones.
 - `glade_foliage_painted_v1.png`: layered broadleaf detail for the sculpted tree
   canopy masses.
+- `cloud_terrain_painted_v1.png`: orthographic painterly cumulus swirls used as
+  triplanar surface art on walkable, sculpted cloud terrain. It was generated
+  as a new raster asset with OpenAI's built-in image generation tool from an
+  orthographic top-down prompt for softly interlocking spiral cumulus forms,
+  pale blue shadow valleys, warm white crowns, no horizon, text, objects, or UI.
 
 The original replacement set is square 1024×1024 PNG art. The versioned Glade
-surface pass is square 1254×1254 generated source art. Ground and authored prop
+surface source art was generated at 1254×1254; the runtime cloud surface is
+optimized to 1024×1024. Ground and authored prop
 materials use triplanar mapping through `PropFactory`, so the same surfaces wrap
 rolling procedural terrain and imported Blender meshes without visible UV
 stretching. The cloud bank is loaded as an unshaded `Sprite3D` by

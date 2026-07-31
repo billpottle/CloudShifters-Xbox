@@ -13,6 +13,7 @@ const SFX_PATHS := {
 	"enemy_hit": "res://assets/audio/sfx/enemy_hit.ogg",
 	"player_hurt": "res://assets/audio/sfx/player_hurt.ogg",
 	"jump": "res://assets/audio/sfx/jump.ogg",
+	"splash": "res://assets/audio/sfx/splash.ogg",
 	"pickup": "res://assets/audio/sfx/pickup.ogg",
 	"quest_complete": "res://assets/audio/sfx/quest_complete.ogg",
 	"portal": "res://assets/audio/sfx/portal.ogg",

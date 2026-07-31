@@ -4,6 +4,8 @@ signal world_state_changed(attacked: bool)
 signal message_requested(message: String)
 signal region_changed(region_name: String)
 signal shop_requested
+signal region_load_started(region_title: String, detail: String)
+signal region_load_finished
 
 const SOURCE_LAYOUT_ORIGIN := Vector3(30.0, 9.0, 30.0)
 const SOURCE_LAYOUT_SCALE := 1.1
@@ -15,6 +17,8 @@ const TERRAIN_FACTORY := preload("res://src/world/terrain_factory.gd")
 const WORLD_VISUAL_FACTORY := preload("res://src/world/world_visual_factory.gd")
 const QUEST_NPC_SCENE := preload("res://src/interaction/quest_npc.tscn")
 const ENEMY_SCENE := preload("res://src/combat/enemy.tscn")
+const GLADE_STORMBIRD_SCENE := preload("res://src/combat/glade_stormbird.tscn")
+const BRAMBLE_BOAR_SCENE := preload("res://src/combat/bramble_boar.tscn")
 const GREGOR_SCENE := preload("res://src/combat/gregor.tscn")
 const SCHOOL_INSTRUCTOR_SCENE := preload("res://src/interaction/school_instructor.tscn")
 const SCHOOL_RAT_SCENE := preload("res://src/combat/school_rat.tscn")
@@ -32,8 +36,10 @@ const TIBERIUS_DOOR_SCENE := preload("res://src/interaction/tiberius_door.tscn")
 const SENTRY_EYE_SCENE := preload("res://src/interaction/sentry_eye.tscn")
 const TIBERIUS_SCENE := preload("res://src/combat/tiberius.tscn")
 const SHOPKEEPER_SCRIPT := preload("res://src/interaction/shopkeeper.gd")
+const AMBIENT_VILLAGER_SCRIPT := preload("res://src/interaction/ambient_villager.gd")
 const CLOUD_WHEEL_PICKUP_SCRIPT := preload("res://src/interaction/cloud_wheel_pickup.gd")
 const CLOUD_WHEEL_SWITCH_SCRIPT := preload("res://src/interaction/cloud_wheel_switch.gd")
+const WATER_VOLUME_SCRIPT := preload("res://src/world/water_volume.gd")
 const BADGE_CENTERS := {
 	"acorn_badge": Vector3(-34, 0, -64),
 	"wrath_egg_badge": Vector3(34, 0, -64),
@@ -44,6 +50,49 @@ const BADGE_CENTERS := {
 	"fire_ball_badge": Vector3(0, 0, -181),
 }
 const CLOUD_WHEEL_CENTER := Vector3(34, 0, -82)
+const MIST_LAKE_CENTER := Vector2(-53.0, -18.0)
+const MIST_LAKE_RADIUS := Vector2(29.0, 20.0)
+const GLADE_RIVER_PATH: Array[Vector2] = [
+	Vector2(94.0, 45.0),
+	Vector2(80.0, 39.0),
+	Vector2(66.0, 31.0),
+	Vector2(52.0, 22.0),
+	Vector2(38.0, 13.0),
+	Vector2(24.0, 4.0),
+	Vector2(10.0, -4.0),
+	Vector2(-5.0, -10.0),
+	Vector2(-20.0, -14.0),
+	Vector2(-36.0, -17.0),
+	Vector2(-46.0, -18.0),
+]
+const SKYREACH_CENTER := Vector2(-62.0, 52.0)
+const SKYREACH_RADIUS := Vector2(34.0, 29.0)
+const SKYREACH_ROUTE: Array[Vector2] = [
+	Vector2(-28.0, 31.0),
+	Vector2(-34.0, 39.0),
+	Vector2(-43.0, 35.0),
+	Vector2(-54.0, 34.0),
+	Vector2(-67.0, 37.0),
+	Vector2(-77.0, 43.0),
+	Vector2(-80.0, 52.0),
+	Vector2(-76.0, 61.0),
+	Vector2(-67.0, 67.0),
+	Vector2(-55.0, 65.0),
+	Vector2(-48.0, 59.0),
+	Vector2(-48.0, 50.0),
+	Vector2(-53.0, 44.0),
+	Vector2(-62.0, 43.0),
+	Vector2(-70.0, 47.0),
+	Vector2(-71.0, 55.0),
+	Vector2(-65.0, 59.0),
+	Vector2(-61.0, 54.0),
+]
+const SKYREACH_CLOUD_BRIDGE: Array[Vector2] = [
+	Vector2(-61.0, 52.0),
+	Vector2(-54.0, 48.0),
+	Vector2(-47.0, 44.0),
+	Vector2(-40.0, 40.0),
+]
 const CLOUD_WHEEL_STAGE_FLAGS: Array[StringName] = [
 	&"cloud_wheel_gale_key",
 	&"cloud_wheel_gale_switch",
@@ -54,6 +103,8 @@ const CLOUD_WHEEL_STAGE_FLAGS: Array[StringName] = [
 
 var current_region_name := "Glade"
 var base_region: Node3D
+var school_region: Node3D
+var school_transition: Area3D
 var attacked_overlay: Node3D
 var recovered_layout: Node3D
 var ground_material: StandardMaterial3D
@@ -80,9 +131,19 @@ var cloud_wheel_visual: Node3D
 var cloud_wheel_gale_gate: Node3D
 var cloud_wheel_vault_gate: Node3D
 var cloud_wheel_fall_reset_cooldown := 0.0
+var region_streaming := false
+var initial_build_msec := 0.0
+var school_last_load_msec := 0.0
+var tiberius_last_load_msec := 0.0
+var skyreach_mountain: Node3D
+var skyreach_route_world := PackedVector3Array()
+var skyreach_cloud_ledges: Array[Node3D] = []
+var skyreach_summit_world := Vector3.ZERO
+var skyreach_overlook_world := Vector3.ZERO
 
 
 func _ready() -> void:
+	var build_started := Time.get_ticks_usec()
 	_build_environment()
 	base_region = Node3D.new()
 	base_region.name = "GladeBase"
@@ -95,11 +156,9 @@ func _ready() -> void:
 	recovered_layout.visible = false
 	add_child(recovered_layout)
 	_build_glade_base()
-	_build_recovered_assembly_layout()
 	_build_gameplay_slice()
-	_build_school_region()
+	_build_school_streaming_transition()
 	_build_attacked_overlay()
-	_build_tiberius_region()
 	_apply_story_state(GameState.get_story_flag("glade_attacked"))
 	_apply_school_gate_state(GameState.get_story_flag(&"gregor_defeated"))
 	if GameState.get_story_flag(&"glade_attacked"):
@@ -107,6 +166,7 @@ func _ready() -> void:
 		current_region_name = "Glade Attacked"
 	GameState.story_flag_changed.connect(_on_story_flag_changed)
 	GameState.quest_changed.connect(_on_quest_changed)
+	initial_build_msec = float(Time.get_ticks_usec() - build_started) / 1000.0
 
 
 func _process(delta: float) -> void:
@@ -121,6 +181,8 @@ func toggle_glade_state() -> void:
 
 
 func toggle_recovered_layout() -> bool:
+	if recovered_layout.get_child_count() == 0:
+		_build_recovered_assembly_layout()
 	recovered_layout.visible = not recovered_layout.visible
 	return recovered_layout.visible
 
@@ -158,7 +220,7 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 
 
 func _apply_story_state(attacked: bool) -> void:
-	attacked_overlay.visible = attacked
+	attacked_overlay.visible = attacked and current_region_name != "Tiberius's Lair"
 	ground_material.albedo_color = (
 		Color(0.14, 0.2, 0.1) if attacked else Color(0.58, 0.78, 0.48)
 	)
@@ -235,29 +297,13 @@ func _build_glade_base() -> void:
 	terrain_factory.create_heightfield(
 		base_region,
 		"GladeSculptedTerrain",
-		_world_position(Vector3(0, 0, -70)),
-		Vector2(190 * WORLD_SPAN_SCALE, 350 * WORLD_SPAN_SCALE),
-		Vector2i(56, 96),
+		_world_position(Vector3(0, 0, -65)),
+		Vector2(250 * WORLD_SPAN_SCALE, 410 * WORLD_SPAN_SCALE),
+		Vector2i(72, 112),
 		ground_material,
 		_glade_height,
 		true
 	)
-	var glade_hills := [
-		["WestVillageHill", Vector3(-34, 0, 17), Vector2(16, 21), 2.4, 0.4],
-		["EastVillageHill", Vector3(43, 0, -5), Vector2(17, 24), 2.8, 1.1],
-		["WestSchoolHill", Vector3(-48, 0, -31), Vector2(21, 28), 3.6, 2.0],
-		["EastSchoolHill", Vector3(52, 0, -36), Vector2(22, 30), 3.9, 2.8],
-	]
-	for hill in glade_hills:
-		_create_mound(
-			base_region,
-			str(hill[0]),
-			hill[1],
-			hill[2],
-			float(hill[3]),
-			ground_material,
-			float(hill[4])
-		)
 
 	var path_material := _material(
 		Color(0.67, 0.42, 0.18), "res://assets/textures/glade_path.png", 0.09
@@ -300,27 +346,21 @@ func _build_glade_base() -> void:
 	for index in range(6):
 		var side := -1.0 if index % 2 == 0 else 1.0
 		var z := -18.0 + float(index) * 7.0
-		prop_factory.create_house(
+		var house := prop_factory.create_house(
 			base_region,
 			"House_%02d" % index,
 			_world_position(Vector3(side * 11.0, 0, z)),
-			1.08 + float(index % 3) * 0.08
+			1.02 + float(index % 3) * 0.07,
+			index % 3
 		)
+		# Every front door faces the central road, which makes the repeated
+		# settlement layout read as a village instead of a row of display models.
+		house.rotation.y = -side * PI * 0.5
 
 	_create_box(base_region, "SchoolLeftGatehouse", Vector3(-7, 1.5, -31), Vector3(6, 3, 8), stone)
 	_create_box(base_region, "SchoolRightGatehouse", Vector3(7, 1.5, -31), Vector3(6, 3, 8), stone)
 	prop_factory.create_school_tower(
 		base_region, "SchoolTower", _world_position(Vector3(0, 0, -61)), 1.0
-	)
-	terrain_factory.create_heightfield(
-		base_region,
-		"ForestRise",
-		_world_position(Vector3(24, 0, 8)),
-		Vector2(44 * WORLD_SPAN_SCALE, 58 * WORLD_SPAN_SCALE),
-		Vector2i(24, 30),
-		ground_material,
-		_forest_mound_height,
-		true
 	)
 	var forest_trail_points := PackedVector3Array()
 	for trail_point in [
@@ -343,58 +383,36 @@ func _build_glade_base() -> void:
 		7,
 		0.14
 	)
-	var cloudwalk_points := [
-		Vector3(-38.0, 0.1, -3.2),
-		Vector3(-35.5, 0.75, -3.7),
-		Vector3(-33.0, 1.4, -4.15),
-		Vector3(-30.5, 2.05, -4.55),
-		Vector3(-28.0, 2.65, -4.8),
-		Vector3(-25.5, 3.05, -5.0),
-		Vector3(-23.0, 3.35, -5.1),
-		Vector3(-20.5, 2.75, -5.0),
-		Vector3(-18.0, 2.0, -4.75),
-		Vector3(-15.5, 1.25, -4.35),
-		Vector3(-13.0, 0.45, -3.8),
-	]
-	for index in range(cloudwalk_points.size()):
-		prop_factory.create_cloud(
-			base_region,
-			"GladeCloudwalk_%02d" % index,
-			_world_position(cloudwalk_points[index]),
-			0.92 if index < 5 else 0.86
-		)
-	world_visual_factory.create_ambient_motes(
-		base_region,
-		"CloudwalkMist",
-		_world_position(Vector3(-25.5, 2.45, -4.6)),
-		Vector3(24.0, 2.4, 5.0),
-		82,
-		Color(0.7, 0.9, 1.0, 0.38),
-		0.11,
-		0.16
-	)
 	for index in range(18):
 		var angle := float(index) * 1.83
 		var radius := 48.0 if index == 0 else 30.0 + float(index % 5) * 5.5
+		var tree_position := Vector3(cos(angle) * radius, 0, sin(angle) * radius - 8)
+		if _is_glade_water_position(tree_position, 4.0):
+			continue
 		prop_factory.create_tree(
 			base_region,
 			"GladeTree_%02d" % index,
-			_world_position(Vector3(cos(angle) * radius, 0, sin(angle) * radius - 8)),
+			_glade_grounded_position(tree_position, -0.04),
 			0.75 + float(index % 4) * 0.1
 		)
 	for index in range(14):
+		var rock_position := Vector3(-38 + (index * 13) % 76, 0, -32 + (index * 17) % 62)
 		prop_factory.create_rock(
 			base_region,
 			"GladeRock_%02d" % index,
-			_world_position(Vector3(-38 + (index * 13) % 76, 0, -32 + (index * 17) % 62)),
+			_glade_grounded_position(rock_position, -0.05),
 			0.55 + float(index % 3) * 0.18
 		)
 	_build_glade_visual_layers()
 	_build_glade_landmarks()
+	_build_skyreach_overlook()
+	_build_extended_glade_forests()
+	_build_glade_cloud_terrain()
 
 	_create_label(base_region, "GLADE", Vector3(0, 5.5, 9), Color(0.85, 1.0, 0.82))
 	_create_label(base_region, "SCHOOL", Vector3(0, 11.5, -34), Color(0.9, 0.94, 1.0))
-	_create_label(base_region, "FOREST", Vector3(24, 6.0, 8), Color(0.78, 0.94, 0.7))
+	_create_label(base_region, "DEEP FOREST", Vector3(69, 10.0, 8), Color(0.78, 0.94, 0.7))
+	_create_label(base_region, "MIST LAKE", Vector3(-53, 5.0, -18), Color(0.7, 0.92, 1.0))
 
 
 func _build_glade_visual_layers() -> void:
@@ -415,8 +433,8 @@ func _build_glade_visual_layers() -> void:
 	world_visual_factory.create_grass_field(
 		base_region,
 		"WestGladeMeadowGrass",
-		_world_position(Vector3(-39, 0.08, -58)),
-		Vector2(33 * WORLD_SPAN_SCALE, 92 * WORLD_SPAN_SCALE),
+		_world_position(Vector3(-20, 0.08, -72)),
+		Vector2(20 * WORLD_SPAN_SCALE, 78 * WORLD_SPAN_SCALE),
 		780,
 		7319,
 		Color(0.24, 0.53, 0.12)
@@ -424,8 +442,8 @@ func _build_glade_visual_layers() -> void:
 	world_visual_factory.create_grass_field(
 		base_region,
 		"EastGladeMeadowGrass",
-		_world_position(Vector3(39, 0.08, -58)),
-		Vector2(33 * WORLD_SPAN_SCALE, 92 * WORLD_SPAN_SCALE),
+		_world_position(Vector3(20, 0.08, -72)),
+		Vector2(20 * WORLD_SPAN_SCALE, 78 * WORLD_SPAN_SCALE),
 		780,
 		9221,
 		Color(0.29, 0.6, 0.14)
@@ -433,8 +451,8 @@ func _build_glade_visual_layers() -> void:
 	world_visual_factory.create_wildflower_field(
 		base_region,
 		"WestGladeWildflowers",
-		_world_position(Vector3(-14, 0.13, -7)),
-		Vector2(9 * WORLD_SPAN_SCALE, 31 * WORLD_SPAN_SCALE),
+		_world_position(Vector3(-13, 0.13, 18)),
+		Vector2(8 * WORLD_SPAN_SCALE, 16 * WORLD_SPAN_SCALE),
 		520,
 		10517,
 		Color(0.92, 1.0, 0.9)
@@ -442,34 +460,118 @@ func _build_glade_visual_layers() -> void:
 	world_visual_factory.create_wildflower_field(
 		base_region,
 		"EastGladeWildflowers",
-		_world_position(Vector3(14, 0.13, -7)),
-		Vector2(9 * WORLD_SPAN_SCALE, 31 * WORLD_SPAN_SCALE),
+		_world_position(Vector3(13, 0.13, 22)),
+		Vector2(8 * WORLD_SPAN_SCALE, 16 * WORLD_SPAN_SCALE),
 		520,
 		12539,
 		Color(1.0, 0.36, 0.3)
 	)
-	var pond_center := _world_position(Vector3(-34, 0.16, -10))
-	world_visual_factory.create_water(
-		base_region,
-		"GladeReflectingPond",
-		pond_center,
-		Vector2(18 * WORLD_SPAN_SCALE, 13 * WORLD_SPAN_SCALE),
-		Color(0.025, 0.19, 0.3),
-		Color(0.11, 0.68, 0.66)
+	var lake_surface_height := 0.22
+	var lake_center := _world_position(
+		Vector3(MIST_LAKE_CENTER.x, lake_surface_height, MIST_LAKE_CENTER.y)
 	)
-	for index in range(18):
-		var angle := TAU * float(index) / 18.0
-		var shoreline := Vector3(
-			cos(angle) * 10.0 * WORLD_SPAN_SCALE,
+	world_visual_factory.create_water_ellipse(
+		base_region,
+		"MistLakeWater",
+		lake_center,
+		MIST_LAKE_RADIUS * WORLD_SPAN_SCALE,
+		Color(0.025, 0.19, 0.3),
+		Color(0.12, 0.71, 0.71),
+		84
+	)
+	_create_water_box_volume(
+		"MistLakeSwimVolume",
+		_world_position(Vector3(MIST_LAKE_CENTER.x, -1.25, MIST_LAKE_CENTER.y)),
+		_world_size(Vector3(40.0, 3.2, 24.0)),
+		lake_surface_height,
+		true,
+		"Mist Lake"
+	)
+	_create_water_box_volume(
+		"MistLakeEastWestShallows",
+		_world_position(Vector3(MIST_LAKE_CENTER.x, -0.45, MIST_LAKE_CENTER.y)),
+		_world_size(Vector3(50.0, 1.35, 12.0)),
+		lake_surface_height,
+		false,
+		"Mist Lake"
+	)
+	_create_water_box_volume(
+		"MistLakeNorthSouthShallows",
+		_world_position(Vector3(MIST_LAKE_CENTER.x, -0.45, MIST_LAKE_CENTER.y)),
+		_world_size(Vector3(24.0, 1.35, 33.0)),
+		lake_surface_height,
+		false,
+		"Mist Lake"
+	)
+	for index in range(32):
+		var angle := TAU * float(index) / 32.0
+		var shoreline_authored := Vector3(
+			MIST_LAKE_CENTER.x + cos(angle) * MIST_LAKE_RADIUS.x * 1.03,
 			0.0,
-			sin(angle) * 7.4 * WORLD_SPAN_SCALE
+			MIST_LAKE_CENTER.y + sin(angle) * MIST_LAKE_RADIUS.y * 1.03
 		)
 		prop_factory.create_rock(
 			base_region,
-			"PondStone_%02d" % index,
-			pond_center + shoreline,
-			0.45 + float(index % 4) * 0.08
+			"MistLakeShoreStone_%02d" % index,
+			_glade_grounded_position(shoreline_authored, -0.12),
+			0.42 + float(index % 5) * 0.09
 		)
+	var river_points := PackedVector3Array()
+	for river_point in GLADE_RIVER_PATH:
+		var authored_point := Vector3(river_point.x, 0.0, river_point.y)
+		authored_point.y = glade_surface_height(authored_point) + 0.34
+		var lake_distance := Vector2(
+			(river_point.x - MIST_LAKE_CENTER.x) / MIST_LAKE_RADIUS.x,
+			(river_point.y - MIST_LAKE_CENTER.y) / MIST_LAKE_RADIUS.y
+		).length()
+		var lake_join := 1.0 - smoothstep(0.7, 1.35, lake_distance)
+		authored_point.y = lerpf(authored_point.y, lake_surface_height + 0.015, lake_join)
+		river_points.append(_world_position(authored_point))
+	var spring_surface: Vector3 = river_points[0]
+	world_visual_factory.create_water_ellipse(
+		base_region,
+		"ShimmerbrookSpringPool",
+		spring_surface + Vector3(0.0, -0.012, 0.0),
+		Vector2(7.2, 5.4) * WORLD_SPAN_SCALE,
+		Color(0.02, 0.22, 0.34),
+		Color(0.14, 0.74, 0.76),
+		52
+	)
+	_create_water_box_volume(
+		"ShimmerbrookSpringShallows",
+		spring_surface + Vector3(0.0, -0.68, 0.0),
+		_world_size(Vector3(13.0, 1.55, 9.5)),
+		spring_surface.y,
+		false,
+		"Shimmerbrook Spring"
+	)
+	world_visual_factory.create_water_ribbon(
+		base_region,
+		"ShimmerbrookRiver",
+		river_points,
+		6.2 * WORLD_SPAN_SCALE,
+		Color(0.02, 0.22, 0.34),
+		Color(0.14, 0.74, 0.76),
+		9
+	)
+	for index in range(river_points.size() - 1):
+		_create_river_volume(
+			"ShimmerbrookWade_%02d" % index,
+			river_points[index],
+			river_points[index + 1],
+			6.0 * WORLD_SPAN_SCALE,
+			"Shimmerbrook River"
+		)
+	world_visual_factory.create_ambient_motes(
+		base_region,
+		"MistLakeMist",
+		lake_center + Vector3(0, 0.7, 0),
+		Vector3(51, 1.3, 35),
+		96,
+		Color(0.63, 0.89, 1.0, 0.3),
+		0.06,
+		0.13
+	)
 	world_visual_factory.create_ambient_motes(
 		base_region,
 		"GladeFireflies",
@@ -542,6 +644,8 @@ func _build_glade_landmarks() -> void:
 	for index in range(ancient_tree_definitions.size()):
 		var definition: Array = ancient_tree_definitions[index]
 		var authored_position: Vector3 = definition[0]
+		if _is_glade_water_position(authored_position, 4.5):
+			continue
 		var tree := prop_factory.create_ancient_tree(
 			base_region,
 			"AncientGladeTree_%02d" % index,
@@ -558,6 +662,8 @@ func _build_glade_landmarks() -> void:
 	]
 	for index in range(forest_flower_centers.size()):
 		var flower_center: Vector3 = forest_flower_centers[index]
+		if _is_glade_water_position(flower_center, 4.0):
+			continue
 		flower_center.y = glade_surface_height(flower_center) + 0.12
 		world_visual_factory.create_wildflower_field(
 			base_region,
@@ -590,6 +696,8 @@ func _build_glade_landmarks() -> void:
 	for index in range(young_tree_definitions.size()):
 		var tree_definition: Array = young_tree_definitions[index]
 		var young_position: Vector3 = tree_definition[0]
+		if _is_glade_water_position(young_position, 4.5):
+			continue
 		var young_tree := prop_factory.create_tree(
 			base_region,
 			"ForestCanopyTree_%02d" % index,
@@ -621,24 +729,433 @@ func _build_glade_landmarks() -> void:
 	)
 	forest_campfire.rotation.y = -0.34
 
-	var waterfall_stone := _material(
-		Color(0.22, 0.3, 0.32), "res://assets/textures/castle_stone.png", 0.24
-	)
-	_create_box(
-		base_region,
-		"PondWaterfallLedge",
-		Vector3(-34, 1.65, -17.2),
-		Vector3(10.5, 3.3, 2.6),
-		waterfall_stone,
-		true
-	)
-	for index in range(9):
+	var spring_center := Vector2(94.0, 45.0)
+	var spring_opening_angle := atan2(39.0 - spring_center.y, 80.0 - spring_center.x)
+	for index in range(20):
+		var angle := TAU * float(index) / 20.0
+		if absf(wrapf(angle - spring_opening_angle, -PI, PI)) < 0.42:
+			continue
+		var rim_variation := sin(float(index) * 2.17) * 0.48
+		var spring_rock_position := Vector3(
+			spring_center.x + cos(angle) * (7.65 + rim_variation),
+			0.0,
+			spring_center.y + sin(angle) * (5.85 + rim_variation * 0.55)
+		)
 		prop_factory.create_rock(
 			base_region,
-			"WaterfallRock_%02d" % index,
-			_world_position(Vector3(-43.0 + float(index) * 2.2, 0.0, -16.1 - float(index % 2) * 1.7)),
-			0.72 + float(index % 3) * 0.15
+			"RiverHeadRock_%02d" % index,
+			_glade_grounded_position(spring_rock_position, -0.08),
+			0.54 + float(index % 4) * 0.13
 		)
+	var river_head_height := glade_surface_height(Vector3(94, 0, 45))
+	world_visual_factory.create_ambient_motes(
+		base_region,
+		"ShimmerbrookSpringSpray",
+		_world_position(Vector3(94.0, river_head_height + 0.48, 45.0)),
+		Vector3(6.2, 0.85, 4.6),
+		72,
+		Color(0.62, 0.9, 1.0, 0.48),
+		0.18,
+		0.095
+	)
+
+
+func _build_skyreach_overlook() -> void:
+	var mountain_material := _skyreach_material()
+	skyreach_mountain = terrain_factory.create_heightfield(
+		base_region,
+		"SkyreachMountain",
+		_world_position(Vector3(SKYREACH_CENTER.x, 0.0, SKYREACH_CENTER.y)),
+		SKYREACH_RADIUS * 2.0 * WORLD_SPAN_SCALE,
+		Vector2i(56, 48),
+		mountain_material,
+		_skyreach_height.bind(SKYREACH_CENTER, SKYREACH_RADIUS),
+		true
+	)
+	skyreach_mountain.add_to_group("skyreach_mountain")
+	skyreach_mountain.set_meta("climbable", true)
+
+	skyreach_route_world.clear()
+	for route_point in SKYREACH_ROUTE:
+		var route_height := _skyreach_surface_height_at_authored(route_point) + 0.12
+		skyreach_route_world.append(
+			_world_position(Vector3(route_point.x, route_height, route_point.y))
+		)
+	var trail_shoulder := terrain_factory.create_path_ribbon(
+		base_region,
+		"SkyreachTrailShoulder",
+		skyreach_route_world,
+		5.6 * WORLD_SPAN_SCALE,
+		_material(
+			Color(0.3, 0.34, 0.14),
+			"res://assets/textures/glade_path.png",
+			0.075
+		),
+		7,
+		0.12
+	)
+	trail_shoulder.add_to_group("skyreach_route")
+	var raised_route := skyreach_route_world.duplicate()
+	for index in range(raised_route.size()):
+		raised_route[index].y += 0.025
+	var trail := terrain_factory.create_path_ribbon(
+		base_region,
+		"SkyreachSwitchbackTrail",
+		raised_route,
+		4.45 * WORLD_SPAN_SCALE,
+		_material(
+			Color(0.64, 0.42, 0.2),
+			"res://assets/textures/glade_path.png",
+			0.09
+		),
+		8,
+		0.11
+	)
+	trail.add_to_group("skyreach_route")
+
+	var mountain_rocks := [
+		Vector2(-84, 58), Vector2(-78, 35), Vector2(-70, 69),
+		Vector2(-52, 72), Vector2(-39, 57), Vector2(-43, 35),
+		Vector2(-57, 39), Vector2(-73, 44), Vector2(-50, 54),
+	]
+	for index in range(mountain_rocks.size()):
+		var rock_point: Vector2 = mountain_rocks[index]
+		var rock_position := Vector3(
+			rock_point.x,
+			_skyreach_surface_height_at_authored(rock_point) - 0.09,
+			rock_point.y
+		)
+		var rock := prop_factory.create_rock(
+			base_region,
+			"SkyreachOutcrop_%02d" % index,
+			_world_position(rock_position),
+			0.82 + float(index % 4) * 0.17
+		)
+		rock.rotation.y = fmod(float(index) * 1.31, TAU)
+	for index in range(4):
+		var tree_points := [
+			Vector2(-86, 70), Vector2(-38, 62), Vector2(-82, 31), Vector2(-45, 74),
+		]
+		var tree_point: Vector2 = tree_points[index]
+		var tree_position := Vector3(
+			tree_point.x,
+			_skyreach_surface_height_at_authored(tree_point) - 0.08,
+			tree_point.y
+		)
+		var tree := prop_factory.create_ancient_tree(
+			base_region,
+			"SkyreachAncientTree_%02d" % index,
+			_world_position(tree_position),
+			0.92 + float(index % 2) * 0.14
+		)
+		tree.rotation.y = float(index) * 1.47
+
+	var summit_height := _skyreach_surface_height_at_authored(SKYREACH_CENTER)
+	skyreach_summit_world = _world_position(
+		Vector3(SKYREACH_CENTER.x, summit_height + 0.65, SKYREACH_CENTER.y)
+	)
+	var summit_arch := prop_factory.create_stone_arch(
+		base_region,
+		"SkyreachSummitArch",
+		_world_position(Vector3(-64.0, _skyreach_surface_height_at_authored(Vector2(-64, 54)), 54.0)),
+		0.7
+	)
+	summit_arch.rotation.y = atan2(62.0, -52.0)
+
+	var cloud_material := _material(
+		Color(0.82, 0.93, 1.0),
+		"res://assets/textures/cloud_terrain_painted_v1.png",
+		0.045
+	)
+	cloud_material.roughness = 0.66
+	var bridge_radius := Vector2(10.5, 7.8)
+	var bridge_root_height := summit_height - 2.25
+	for index in range(SKYREACH_CLOUD_BRIDGE.size()):
+		var cloud_point: Vector2 = SKYREACH_CLOUD_BRIDGE[index]
+		var cloud_root_height := bridge_root_height - float(index) * 0.08
+		var ledge := terrain_factory.create_heightfield(
+			base_region,
+			"SkyreachCloudLedge_%02d" % index,
+			_world_position(Vector3(cloud_point.x, cloud_root_height, cloud_point.y)),
+			bridge_radius * 2.0 * WORLD_SPAN_SCALE,
+			Vector2i(22, 16),
+			cloud_material,
+			_cloud_shelf_height.bind(
+				bridge_radius * WORLD_SPAN_SCALE, 6.2 + float(index) * 1.7
+			),
+			true
+		)
+		ledge.add_to_group("cloud_terrain")
+		ledge.add_to_group("skyreach_cloud_ledge")
+		ledge.set_meta("walkable_cloud_terrain", true)
+		skyreach_cloud_ledges.append(ledge)
+		for puff_index in range(3):
+			var puff_angle := TAU * float(puff_index) / 3.0 + float(index) * 0.31
+			prop_factory.create_cloud(
+				base_region,
+				"SkyreachCloudSupport_%02d_%02d" % [index, puff_index],
+				_world_position(
+					Vector3(
+						cloud_point.x + cos(puff_angle) * bridge_radius.x * 0.72,
+						cloud_root_height - 1.35,
+						cloud_point.y + sin(puff_angle) * bridge_radius.y * 0.72
+					)
+				),
+				0.82 + float(puff_index % 3) * 0.09
+			)
+		if index == SKYREACH_CLOUD_BRIDGE.size() - 1:
+			var center_crown := _cloud_shelf_height(
+				0.0,
+				0.0,
+				bridge_radius * WORLD_SPAN_SCALE,
+				6.2 + float(index) * 1.7
+			)
+			skyreach_overlook_world = _world_position(
+				Vector3(cloud_point.x, cloud_root_height + center_crown + 0.7, cloud_point.y)
+			)
+
+	world_visual_factory.create_ambient_motes(
+		base_region,
+		"SkyreachSummitMist",
+		Vector3(-50.0 * WORLD_SPAN_SCALE, summit_height + 1.1, 46.0 * WORLD_SPAN_SCALE),
+		Vector3(24.0, 4.2, 18.0),
+		92,
+		Color(0.72, 0.91, 1.0, 0.34),
+		0.12,
+		0.14
+	)
+
+
+func _build_extended_glade_forests() -> void:
+	var forest_positions: Array[Vector3] = []
+	for index in range(34):
+		var east_position := Vector3(
+			48.0 + float((index * 19) % 66),
+			0.0,
+			-62.0 + float((index * 31) % 138)
+		)
+		if _distance_to_glade_river(Vector2(east_position.x, east_position.z)) > 8.5:
+			forest_positions.append(east_position)
+	for index in range(18):
+		var west_position := Vector3(
+			-116.0 + float((index * 17) % 43),
+			0.0,
+			-72.0 + float((index * 37) % 148)
+		)
+		var lake_delta := Vector2(
+			(west_position.x - MIST_LAKE_CENTER.x) / MIST_LAKE_RADIUS.x,
+			(west_position.z - MIST_LAKE_CENTER.y) / MIST_LAKE_RADIUS.y
+		)
+		if lake_delta.length() > 1.28:
+			forest_positions.append(west_position)
+	for index in range(forest_positions.size()):
+		var tree_position := forest_positions[index]
+		if _skyreach_uplift_at_authored(Vector2(tree_position.x, tree_position.z)) > 0.8:
+			continue
+		var tree: Node3D
+		if index % 4 == 0:
+			tree = prop_factory.create_ancient_tree(
+				base_region,
+				"DeepForestAncient_%02d" % index,
+				_glade_grounded_position(tree_position, -0.1),
+				1.08 + float(index % 5) * 0.09
+			)
+		else:
+			tree = prop_factory.create_tree(
+				base_region,
+				"DeepForestTree_%02d" % index,
+				_glade_grounded_position(tree_position, -0.06),
+				1.0 + float(index % 6) * 0.08
+			)
+		tree.rotation.y = fmod(float(index) * 1.731, TAU)
+
+	var grove_centers := [
+		Vector3(61, 0, 53), Vector3(85, 0, 17), Vector3(104, 0, -36),
+		Vector3(-92, 0, 48), Vector3(-104, 0, -46), Vector3(58, 0, -43),
+	]
+	for index in range(grove_centers.size()):
+		var grove_center: Vector3 = grove_centers[index]
+		grove_center.y = glade_surface_height(grove_center) + 0.09
+		world_visual_factory.create_grass_field(
+			base_region,
+			"DeepForestGroundCover_%02d" % index,
+			_world_position(grove_center),
+			Vector2(11.0, 11.0) * WORLD_SPAN_SCALE,
+			390,
+			49103 + index * 991,
+			Color(0.1, 0.32 + float(index % 2) * 0.06, 0.055)
+		)
+		world_visual_factory.create_wildflower_field(
+			base_region,
+			"DeepForestFlowers_%02d" % index,
+			_world_position(grove_center + Vector3(0, 0.035, 0)),
+			Vector2(7.5, 7.5) * WORLD_SPAN_SCALE,
+			165,
+			53117 + index * 743,
+			Color(0.82, 0.95, 1.0) if index % 2 == 0 else Color(1.0, 0.46, 0.24)
+		)
+	for index in range(8):
+		var log_position := Vector3(
+			53.0 + float((index * 23) % 58),
+			0.0,
+			-48.0 + float((index * 41) % 102)
+		)
+		var log := prop_factory.create_fallen_log(
+			base_region,
+			"DeepForestFallenLog_%02d" % index,
+			_glade_grounded_position(log_position, -0.02),
+			0.92 + float(index % 3) * 0.08
+		)
+		log.rotation.y = fmod(float(index) * 1.27, TAU)
+
+
+func _build_glade_cloud_terrain() -> void:
+	var cloud_material := _material(
+		Color(0.79, 0.91, 1.0),
+		"res://assets/textures/cloud_terrain_painted_v1.png",
+		0.045
+	)
+	cloud_material.roughness = 0.68
+	var shelves := [
+		["WesternCloudTerrace", Vector3(-102, 7.5, 64), Vector2(29, 20), 0.4],
+		["StormwatchCloudShelf", Vector3(105, 9.5, -76), Vector2(31, 22), 2.2],
+		["NorthwindCloudGarden", Vector3(-88, 13.0, -108), Vector2(26, 18), 4.1],
+	]
+	for index in range(shelves.size()):
+		var definition: Array = shelves[index]
+		var center: Vector3 = definition[1]
+		var radius: Vector2 = definition[2]
+		var shelf := terrain_factory.create_heightfield(
+			base_region,
+			str(definition[0]),
+			_world_position(center),
+			radius * 2.0 * WORLD_SPAN_SCALE,
+			Vector2i(30, 24),
+			cloud_material,
+			_cloud_shelf_height.bind(radius * WORLD_SPAN_SCALE, float(definition[3])),
+			true
+		)
+		shelf.add_to_group("cloud_terrain")
+		shelf.set_meta("walkable_cloud_terrain", true)
+		var feature_offsets := [
+			Vector2(-8, -4), Vector2(7, -6), Vector2(10, 5), Vector2(-5, 8),
+		]
+		for feature_index in range(feature_offsets.size()):
+			var offset: Vector2 = feature_offsets[feature_index]
+			var feature_height := center.y + _cloud_shelf_height(
+				offset.x * WORLD_SPAN_SCALE,
+				offset.y * WORLD_SPAN_SCALE,
+				radius * WORLD_SPAN_SCALE,
+				float(definition[3])
+			)
+			var feature_position := _world_position(
+				Vector3(center.x + offset.x, feature_height, center.z + offset.y)
+			)
+			if feature_index % 2 == 0:
+				prop_factory.create_relic(
+					base_region,
+					"CloudShelfRelic_%02d_%02d" % [index, feature_index],
+					feature_position,
+					0.82
+				)
+			else:
+				prop_factory.create_rock(
+					base_region,
+					"CloudShelfRock_%02d_%02d" % [index, feature_index],
+					feature_position,
+					0.68 + float(feature_index) * 0.06
+				)
+		if index == 1:
+			var arch_height := center.y + _cloud_shelf_height(
+				0.0, 3.0 * WORLD_SPAN_SCALE, radius * WORLD_SPAN_SCALE, float(definition[3])
+			)
+			prop_factory.create_stone_arch(
+				base_region,
+				"StormwatchCloudArch",
+				_world_position(Vector3(center.x, arch_height, center.z + 3.0)),
+				0.68
+			)
+		for puff_index in range(12):
+			var angle := TAU * float(puff_index) / 12.0
+			var puff_position := Vector3(
+				center.x + cos(angle) * radius.x * 0.82,
+				center.y - 1.15 - float(puff_index % 3) * 0.18,
+				center.z + sin(angle) * radius.y * 0.82
+			)
+			prop_factory.create_cloud(
+				base_region,
+				"CloudShelfSupport_%02d_%02d" % [index, puff_index],
+				_world_position(puff_position),
+				1.0 + float(puff_index % 4) * 0.11
+			)
+		world_visual_factory.create_ambient_motes(
+			base_region,
+			"CloudShelfMist_%02d" % index,
+			_world_position(center + Vector3(0, 1.0, 0)),
+			Vector3(radius.x, 2.2, radius.y) * WORLD_SPAN_SCALE,
+			78,
+			Color(0.67, 0.88, 1.0, 0.32),
+			0.1,
+			0.15
+		)
+
+
+func _cloud_shelf_height(
+	local_x: float, local_z: float, radius: Vector2, seed: float
+) -> float:
+	var normalized := Vector2(local_x / radius.x, local_z / radius.y)
+	var radial := normalized.length()
+	var crown := pow(clampf(1.0 - radial, 0.0, 1.0), 1.45)
+	var curls := (
+		sin(normalized.x * 8.0 + seed) * cos(normalized.y * 7.0 - seed) * 0.62
+		+ sin((normalized.x + normalized.y) * 12.0 + seed * 1.7) * 0.28
+	)
+	var puff_a := exp(-Vector2(normalized.x + 0.38, normalized.y - 0.16).length_squared() * 11.0)
+	var puff_b := exp(-Vector2(normalized.x - 0.31, normalized.y + 0.28).length_squared() * 13.0)
+	var puff_c := exp(-Vector2(normalized.x - 0.06, normalized.y - 0.42).length_squared() * 15.0)
+	return -0.52 + crown * (3.05 + curls) + puff_a * 1.15 + puff_b * 0.92 + puff_c * 0.78
+
+
+func _create_water_box_volume(
+	volume_name: String,
+	center: Vector3,
+	size: Vector3,
+	surface_height: float,
+	deep_water: bool,
+	water_label: String
+) -> Area3D:
+	var volume := WATER_VOLUME_SCRIPT.new()
+	volume.name = volume_name
+	volume.position = center
+	volume.surface_height = surface_height
+	volume.deep_water = deep_water
+	volume.water_label = water_label
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	volume.add_child(collision)
+	base_region.add_child(volume)
+	return volume
+
+
+func _create_river_volume(
+	volume_name: String, start: Vector3, finish: Vector3, width: float, water_label: String
+) -> Area3D:
+	var delta := finish - start
+	var midpoint := (start + finish) * 0.5
+	var surface_height := midpoint.y
+	midpoint.y = surface_height - 0.72
+	var volume := _create_water_box_volume(
+		volume_name,
+		midpoint,
+		Vector3(width, 1.65, maxf(1.0, Vector2(delta.x, delta.z).length() + width * 0.35)),
+		surface_height,
+		false,
+		water_label
+	)
+	volume.rotation.y = atan2(delta.x, delta.z)
+	return volume
 
 
 func _build_recovered_assembly_layout() -> void:
@@ -718,12 +1235,13 @@ func _build_gameplay_slice() -> void:
 	var lep = QUEST_NPC_SCENE.instantiate()
 	lep.position = _glade_grounded_position(Vector3(8.0, 0.0, 5.0))
 	lep.message_requested.connect(message_requested.emit)
-	add_child(lep)
+	base_region.add_child(lep)
 	if not GameState.get_story_flag(&"first_shade_defeated"):
 		var shade = ENEMY_SCENE.instantiate()
 		shade.position = _glade_grounded_position(Vector3(18.0, 0.0, -5.0))
 		shade.message_requested.connect(message_requested.emit)
-		add_child(shade)
+		base_region.add_child(shade)
+	_build_forest_encounters()
 	school_gate = prop_factory.create_portcullis(
 		base_region,
 		"SchoolRoadBarrier",
@@ -735,8 +1253,34 @@ func _build_gameplay_slice() -> void:
 	)
 	_build_school_boundary_barrier()
 	_build_village_weapon_shop()
+	_build_village_residents()
 	if GameState.get_quest_state(&"clear_school_road") == "active":
 		_spawn_gregor()
+
+
+func _build_forest_encounters() -> void:
+	var encounters := [
+		[GLADE_STORMBIRD_SCENE, Vector3(58, 0, 47), 1.55],
+		[BRAMBLE_BOAR_SCENE, Vector3(72, 0, 27), 1.05],
+		[GLADE_STORMBIRD_SCENE, Vector3(91, 0, 9), 1.65],
+		[BRAMBLE_BOAR_SCENE, Vector3(106, 0, -28), 1.12],
+		[BRAMBLE_BOAR_SCENE, Vector3(75, 0, -52), 0.96],
+		[BRAMBLE_BOAR_SCENE, Vector3(53, 0, -39), 1.08],
+		[GLADE_STORMBIRD_SCENE, Vector3(-92, 0, 52), 1.5],
+		[BRAMBLE_BOAR_SCENE, Vector3(-108, 0, 17), 1.0],
+		[BRAMBLE_BOAR_SCENE, Vector3(-99, 0, -51), 1.12],
+		[GLADE_STORMBIRD_SCENE, Vector3(-78, 0, -72), 1.7],
+	]
+	for index in range(encounters.size()):
+		var encounter: Array = encounters[index]
+		var authored_position: Vector3 = encounter[1]
+		var enemy = (encounter[0] as PackedScene).instantiate()
+		enemy.name = "%s_%02d" % [enemy.name, index]
+		enemy.position = _glade_grounded_position(authored_position, 0.03)
+		enemy.scale = Vector3.ONE * float(encounter[2])
+		enemy.message_requested.connect(message_requested.emit)
+		base_region.add_child(enemy)
+		enemy.add_to_group("glade_optional_enemy")
 
 
 func _build_village_weapon_shop() -> void:
@@ -744,17 +1288,35 @@ func _build_village_weapon_shop() -> void:
 		Color(0.25, 0.11, 0.045), "res://assets/textures/dark_timber.png", 0.42
 	)
 	var metal := _material(Color(0.62, 0.72, 0.8))
-	var awning := _material(Color(0.035, 0.25, 0.52))
-	_create_box(base_region, "ArmoryCounter", Vector3(-10, 1.0, 16.3), Vector3(8, 2, 2.2), timber)
-	_create_box(base_region, "ArmoryAwning", Vector3(-10, 3.6, 16.6), Vector3(10, 0.32, 5.2), awning, false)
-	for post_x in [-14.4, -5.6]:
-		_create_box(base_region, "ArmoryPost_%s" % post_x, Vector3(post_x, 1.8, 18.6), Vector3(0.35, 3.6, 0.35), timber)
+	var awning := _material(Color(0.72, 0.19, 0.025))
+	var armory := prop_factory.create_house(
+		base_region,
+		"ArthurOutfitterWorkshop",
+		_glade_grounded_position(Vector3(-11.0, 0, 18.0), -0.03),
+		0.94,
+		1
+	)
+	armory.rotation.y = PI * 0.5
+	armory.add_to_group("village_shop_building")
+	# A compact lean-to display faces the road. The authored workshop behind it
+	# supplies the architectural mass, while this keeps the weapons readable.
+	_create_box(base_region, "ArmoryCounter", Vector3(-8.15, 0.72, 18.0), Vector3(1.25, 1.44, 4.6), timber)
+	_create_box(base_region, "ArmoryAwning", Vector3(-8.05, 3.15, 18.0), Vector3(2.5, 0.26, 5.8), awning, false)
+	_create_box(base_region, "ArmoryAwningTrim", Vector3(-6.82, 3.0, 18.0), Vector3(0.16, 0.38, 5.95), timber, false)
+	for post_z in [15.35, 20.65]:
+		_create_box(
+			base_region,
+			"ArmoryPost_%s" % post_z,
+			Vector3(-6.9, 1.52, post_z),
+			Vector3(0.28, 3.04, 0.28),
+			timber
+		)
 	for index in range(4):
-		var display_x := -13.0 + float(index) * 2.0
+		var display_z := 16.45 + float(index) * 1.05
 		_create_box(
 			base_region,
 			"ArmoryBlade_%02d" % index,
-			Vector3(display_x, 2.2, 15.05),
+			Vector3(-7.45, 1.98, display_z),
 			Vector3(0.18, 2.25, 0.12),
 			metal,
 			false
@@ -762,18 +1324,81 @@ func _build_village_weapon_shop() -> void:
 		_create_box(
 			base_region,
 			"ArmoryGuard_%02d" % index,
-			Vector3(display_x, 1.2, 15.05),
-			Vector3(0.8, 0.16, 0.18),
+			Vector3(-7.35, 0.98, display_z),
+			Vector3(0.18, 0.16, 0.72),
 			_material(Color(0.9, 0.57, 0.08)),
 			false
 		)
-	prop_factory.create_crate(base_region, "ArmoryStockCrate", _world_position(Vector3(-15, 0, 16)), 0.9)
-	prop_factory.create_barrel(base_region, "ArmoryCoinBarrel", _world_position(Vector3(-5, 0, 16)), 0.9)
+	prop_factory.create_crate(base_region, "ArmoryStockCrate", _world_position(Vector3(-8.15, 0, 14.6)), 0.82)
+	prop_factory.create_barrel(base_region, "ArmoryCoinBarrel", _world_position(Vector3(-8.15, 0, 21.4)), 0.82)
 	var shopkeeper = SHOPKEEPER_SCRIPT.new()
-	shopkeeper.position = _glade_grounded_position(Vector3(-10, 0, 14.9))
+	shopkeeper.position = _glade_grounded_position(Vector3(-6.55, 0, 18.0))
+	shopkeeper.rotation.y = -PI * 0.5
 	shopkeeper.message_requested.connect(message_requested.emit)
 	shopkeeper.shop_requested.connect(shop_requested.emit)
-	add_child(shopkeeper)
+	base_region.add_child(shopkeeper)
+
+
+func _build_village_residents() -> void:
+	var sara = AMBIENT_VILLAGER_SCRIPT.new()
+	sara.name = "SaraOfGlade"
+	sara.character_name = "Sara"
+	sara.dialogue_lines = PackedStringArray([
+		"Mist Lake is quiet today. Cadin still owes me another race across it.",
+		"Town Hall keeps me busy, but I always make time for a swim.",
+		"If you and Lep are heading to school, take a breakfast muffin and hurry.",
+	])
+	sara.attacked_line = "I am taking the survivors away from the village. Find Tal and keep the road clear."
+	sara.winged_line = "Now that you have wings, you still owe me a fair race across Mist Lake."
+	sara.skin_color = Color(0.55, 0.31, 0.16)
+	sara.hair_color = Color(0.09, 0.04, 0.025)
+	sara.tunic_color = Color(0.06, 0.24, 0.48)
+	sara.trouser_color = Color(0.08, 0.1, 0.18)
+	sara.boot_color = Color(0.16, 0.07, 0.025)
+	sara.accent_color = Color(0.92, 0.62, 0.12)
+	sara.long_hair = true
+	sara.show_wings = true
+	sara.hide_when_attacked = true
+	sara.position = _glade_grounded_position(Vector3(-14.5, 0, 10.8))
+	sara.rotation.y = PI * 0.65
+	sara.message_requested.connect(message_requested.emit)
+	base_region.add_child(sara)
+
+	var lynn = AMBIENT_VILLAGER_SCRIPT.new()
+	lynn.name = "LynnDragonRancher"
+	lynn.character_name = "Lynn"
+	lynn.dialogue_lines = PackedStringArray([
+		"The Dragon Ranch always needs help. Breeding season makes the illumin dragons especially feisty.",
+		"Cadin and Lep were two of my favorite apprentices. They learned quickly when they were younger.",
+		"A dragon is never just a pet. Learn its habits, and respect what it can do.",
+	])
+	lynn.attacked_line = "Damien and I are moving the hatchlings somewhere safe. Keep the forest trail open."
+	lynn.winged_line = "Strong wings help, but patience matters more when you work with dragon yearlings."
+	lynn.skin_color = Color(0.52, 0.3, 0.16)
+	lynn.hair_color = Color(0.17, 0.075, 0.025)
+	lynn.tunic_color = Color(0.74, 0.68, 0.52)
+	lynn.trouser_color = Color(0.09, 0.13, 0.18)
+	lynn.boot_color = Color(0.24, 0.1, 0.035)
+	lynn.accent_color = Color(0.16, 0.48, 0.72)
+	lynn.long_hair = true
+	lynn.show_wings = true
+	lynn.position = _glade_grounded_position(Vector3(20.5, 0, 13.5))
+	lynn.rotation.y = -PI * 0.62
+	lynn.message_requested.connect(message_requested.emit)
+	base_region.add_child(lynn)
+
+
+func _build_school_streaming_transition() -> void:
+	school_transition = Area3D.new()
+	school_transition.name = "SchoolStreamingTransition"
+	school_transition.position = _world_position(Vector3(0, 1.5, -34.0))
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = _world_size(Vector3(12, 3, 2.2))
+	collision.shape = shape
+	school_transition.add_child(collision)
+	school_transition.body_entered.connect(_on_school_region_entered)
+	add_child(school_transition)
 
 
 func _build_school_region() -> void:
@@ -848,18 +1473,7 @@ func _build_school_region() -> void:
 	var instructor = SCHOOL_INSTRUCTOR_SCENE.instantiate()
 	instructor.position = _world_position(Vector3(0, 0, -43))
 	instructor.message_requested.connect(message_requested.emit)
-	add_child(instructor)
-
-	var transition := Area3D.new()
-	transition.name = "SchoolRegionTransition"
-	transition.position = _world_position(Vector3(0, 1.5, -36))
-	var collision := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = _world_size(Vector3(12, 3, 2))
-	collision.shape = shape
-	transition.add_child(collision)
-	transition.body_entered.connect(_on_school_region_entered)
-	add_child(transition)
+	base_region.add_child(instructor)
 
 	if GameState.get_quest_state(&"rat_badge") == "active":
 		_spawn_school_rats()
@@ -1237,7 +1851,7 @@ func _add_cloud_wheel_pickup(
 	pickup.position = _world_position(authored_position)
 	pickup.stage_collected.connect(_on_cloud_wheel_stage_completed)
 	pickup.message_requested.connect(message_requested.emit)
-	add_child(pickup)
+	_school_content_parent().add_child(pickup)
 
 
 func _add_cloud_wheel_switch(
@@ -1253,7 +1867,7 @@ func _add_cloud_wheel_switch(
 	wheel_switch.position = _world_position(authored_position)
 	wheel_switch.activated.connect(_on_cloud_wheel_stage_completed)
 	wheel_switch.message_requested.connect(message_requested.emit)
-	add_child(wheel_switch)
+	_school_content_parent().add_child(wheel_switch)
 
 
 func _on_cloud_wheel_stage_completed(stage_flag: StringName) -> void:
@@ -1307,6 +1921,8 @@ func _set_collisions_disabled(node: Node, disabled: bool) -> void:
 
 func _check_cloud_wheel_fall() -> void:
 	if (
+		not is_instance_valid(school_region)
+		or
 		cloud_wheel_fall_reset_cooldown > 0.0
 		or GameState.get_quest_state(&"wrath_egg_badge") != "active"
 	):
@@ -1325,10 +1941,66 @@ func _check_cloud_wheel_fall() -> void:
 		and player_node.global_position.z <= south
 		and player_node.global_position.y < 0.48
 	):
-		player_node.global_position = _world_position(Vector3(34, 4.0, -70.0))
-		player_node.velocity = Vector3.ZERO
 		cloud_wheel_fall_reset_cooldown = 1.25
-		message_requested.emit("The wheel's updraft catches your fall and returns you to the first spoke.")
+		if player_node.has_method("rescue_from_fall"):
+			player_node.rescue_from_fall(
+				_world_position(Vector3(34, 4.0, -70.0)),
+				"The wheel's updraft called for a rescue and returned Cadin to the first spoke."
+			)
+		else:
+			player_node.global_position = _world_position(Vector3(34, 4.0, -70.0))
+			player_node.velocity = Vector3.ZERO
+
+
+func skyreach_overlook_position() -> Vector3:
+	return skyreach_overlook_world
+
+
+func skyreach_summary() -> Dictionary:
+	var route_collision_hits := 0
+	var max_route_grade := 0.0
+	var space_state := get_world_3d().direct_space_state
+	for index in range(skyreach_route_world.size()):
+		var route_point: Vector3 = skyreach_route_world[index]
+		var query := PhysicsRayQueryParameters3D.create(
+			route_point + Vector3.UP * 3.0,
+			route_point + Vector3.DOWN * 5.0
+		)
+		if not space_state.intersect_ray(query).is_empty():
+			route_collision_hits += 1
+		if index > 0:
+			var previous: Vector3 = skyreach_route_world[index - 1]
+			var horizontal_distance := Vector2(
+				route_point.x - previous.x, route_point.z - previous.z
+			).length()
+			max_route_grade = maxf(
+				max_route_grade,
+				absf(route_point.y - previous.y) / maxf(0.01, horizontal_distance)
+			)
+	var overlook_query := PhysicsRayQueryParameters3D.create(
+		skyreach_overlook_world + Vector3.UP * 2.0,
+		skyreach_overlook_world + Vector3.DOWN * 6.0
+	)
+	var elevation_gain := 0.0
+	if skyreach_route_world.size() >= 2:
+		elevation_gain = (
+			skyreach_route_world[skyreach_route_world.size() - 1].y
+			- skyreach_route_world[0].y
+		)
+	return {
+		"mountain": is_instance_valid(skyreach_mountain),
+		"route_point_count": skyreach_route_world.size(),
+		"route_collision_hits": route_collision_hits,
+		"route_max_grade": max_route_grade,
+		"elevation_gain": elevation_gain,
+		"summit_height": skyreach_summit_world.y,
+		"cloud_ledge_count": skyreach_cloud_ledges.size(),
+		"overlook_height": skyreach_overlook_world.y,
+		"overlook_collision": not space_state.intersect_ray(overlook_query).is_empty(),
+		"village_view_distance": Vector2(
+			skyreach_overlook_world.x, skyreach_overlook_world.z
+		).distance_to(Vector2.ZERO),
+	}
 
 
 func cloud_wheel_summary() -> Dictionary:
@@ -1427,7 +2099,7 @@ func _build_remaining_badge_stations() -> void:
 		station.position = _world_position(center)
 		station.message_requested.connect(message_requested.emit)
 		station.challenge_requested.connect(_on_badge_challenge_requested)
-		add_child(station)
+		_school_content_parent().add_child(station)
 		if GameState.get_quest_state(StringName(badge_id)) == "active":
 			_spawn_badge_challenge(StringName(badge_id))
 	_build_traversal_proxies()
@@ -1470,26 +2142,42 @@ func _build_final_school_challenge() -> void:
 	door.position = _world_position(Vector3(0, 0, -197))
 	door.message_requested.connect(message_requested.emit)
 	door.challenge_requested.connect(_spawn_ins_kade)
-	add_child(door)
+	_school_content_parent().add_child(door)
 	if GameState.get_quest_state(&"wings_final") == "active":
 		_spawn_ins_kade()
 	var return_portal = RETURN_PORTAL_SCENE.instantiate()
 	return_portal.position = _world_position(Vector3(0, 0, -234))
 	return_portal.message_requested.connect(message_requested.emit)
 	return_portal.return_requested.connect(_return_to_attacked_glade)
-	add_child(return_portal)
+	_school_content_parent().add_child(return_portal)
 
 
 func _spawn_ins_kade() -> void:
-	if GameState.get_story_flag(&"has_wings") or is_instance_valid(ins_kade):
+	if (
+		not is_instance_valid(school_region)
+		or GameState.get_story_flag(&"has_wings")
+		or is_instance_valid(ins_kade)
+	):
 		return
 	ins_kade = INS_KADE_SCENE.instantiate()
 	ins_kade.position = _world_position(Vector3(0, 0, -216))
 	ins_kade.message_requested.connect(message_requested.emit)
-	add_child(ins_kade)
+	_school_content_parent().add_child(ins_kade)
 
 
 func _return_to_attacked_glade() -> void:
+	if region_streaming:
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	var player_node: Node3D
+	if not players.is_empty():
+		player_node = players[0] as Node3D
+	var loading_started := Time.get_ticks_usec()
+	if is_instance_valid(player_node):
+		loading_started = await _begin_region_stream(
+			player_node, "THE GLADE", "Following the return current"
+		)
+	_release_school_region()
 	_set_tiberius_atmosphere(false)
 	GameState.set_story_flag(&"glade_attacked", true)
 	if GameState.get_quest_state(&"attacked_return") == "locked":
@@ -1497,11 +2185,11 @@ func _return_to_attacked_glade() -> void:
 	_ensure_attacked_act()
 	current_region_name = "Glade Attacked"
 	region_changed.emit(current_region_name)
-	var players := get_tree().get_nodes_in_group("player")
-	if not players.is_empty():
-		players[0].global_position = _world_position(Vector3(0, 2.5, 9))
-		if players[0].has_method("set_checkpoint"):
-			players[0].set_checkpoint(_world_position(Vector3(0, 2.5, 9)))
+	if is_instance_valid(player_node):
+		player_node.global_position = _world_position(Vector3(0, 2.5, 9))
+		if player_node.has_method("set_checkpoint"):
+			player_node.set_checkpoint(_world_position(Vector3(0, 2.5, 9)))
+		await _finish_region_stream(player_node, loading_started)
 	message_requested.emit("It's not a moment too soon. Tiberius has attacked the village!")
 
 
@@ -1593,6 +2281,9 @@ func _spawn_tiberius_portal() -> void:
 
 
 func _build_tiberius_region() -> void:
+	if is_instance_valid(tiberius_region):
+		return
+	var build_started := Time.get_ticks_usec()
 	tiberius_region = Node3D.new()
 	tiberius_region.name = "TiberiusTerritory"
 	add_child(tiberius_region)
@@ -1790,6 +2481,12 @@ func _build_tiberius_region() -> void:
 	tiberius_door.message_requested.connect(message_requested.emit)
 	tiberius_door.opened.connect(_spawn_tiberius)
 	tiberius_region.add_child(tiberius_door)
+	var return_portal = RETURN_PORTAL_SCENE.instantiate()
+	return_portal.name = "TiberiusReturnPortal"
+	return_portal.position = _world_position(Vector3(260, 0, 68))
+	return_portal.message_requested.connect(message_requested.emit)
+	return_portal.return_requested.connect(_leave_tiberius_region)
+	tiberius_region.add_child(return_portal)
 	_create_label(
 		tiberius_region,
 		"AVOID THE GAZE — FIND THE HIDDEN KEY",
@@ -1798,6 +2495,7 @@ func _build_tiberius_region() -> void:
 	)
 	if GameState.get_story_flag(&"tiberius_door_open"):
 		_spawn_tiberius()
+	tiberius_last_load_msec = float(Time.get_ticks_usec() - build_started) / 1000.0
 
 
 func _build_tiberius_visual_layers() -> void:
@@ -1864,18 +2562,146 @@ func _build_tiberius_sentries() -> void:
 
 
 func _enter_tiberius_region() -> void:
+	if region_streaming:
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var player_node := players[0] as Node3D
+	var loading_started := await _begin_region_stream(
+		player_node, "TIBERIUS'S LAIR", "Crossing the storm portal"
+	)
+	if is_instance_valid(school_region):
+		_release_school_region()
+	_build_tiberius_region()
 	GameState.set_story_flag(&"tiberius_region_entered", true)
 	if GameState.get_quest_state(&"find_tiberius_key") == "locked":
 		GameState.set_quest_state(&"find_tiberius_key", "active")
 	current_region_name = "Tiberius's Lair"
 	_set_tiberius_atmosphere(true)
+	_set_glade_runtime_visible(false)
 	region_changed.emit(current_region_name)
-	var players := get_tree().get_nodes_in_group("player")
-	if not players.is_empty():
-		players[0].global_position = _world_position(TIBERIUS_ENTRY)
-		if players[0].has_method("set_checkpoint"):
-			players[0].set_checkpoint(_world_position(TIBERIUS_ENTRY))
+	player_node.global_position = _world_position(TIBERIUS_ENTRY)
+	if player_node.has_method("set_checkpoint"):
+		player_node.set_checkpoint(_world_position(TIBERIUS_ENTRY))
+	await _finish_region_stream(player_node, loading_started)
 	message_requested.emit("Grab the hidden key before the sentry eyes can catch a glimpse.")
+
+
+func _leave_tiberius_region() -> void:
+	if region_streaming:
+		return
+	var players := get_tree().get_nodes_in_group("player")
+	if players.is_empty():
+		return
+	var player_node := players[0] as Node3D
+	var loading_started := await _begin_region_stream(
+		player_node, "THE GLADE", "Riding the cloud current home"
+	)
+	_release_tiberius_region()
+	_set_glade_runtime_visible(true)
+	_set_tiberius_atmosphere(false)
+	current_region_name = "Glade Attacked" if GameState.get_story_flag(&"glade_attacked") else "Glade"
+	player_node.global_position = _world_position(Vector3(27, 6.5, 14))
+	if player_node.has_method("set_checkpoint"):
+		player_node.set_checkpoint(player_node.global_position)
+	region_changed.emit(current_region_name)
+	await _finish_region_stream(player_node, loading_started)
+
+
+func _release_tiberius_region() -> void:
+	if is_instance_valid(tiberius_region):
+		tiberius_region.queue_free()
+	tiberius_region = null
+	tiberius_door = null
+	tiberius = null
+
+
+func _set_glade_runtime_visible(enabled: bool) -> void:
+	if is_instance_valid(base_region):
+		base_region.visible = enabled
+	if is_instance_valid(attacked_overlay):
+		attacked_overlay.visible = enabled and GameState.get_story_flag(&"glade_attacked")
+	if is_instance_valid(attacked_act):
+		attacked_act.visible = enabled
+	if is_instance_valid(recovered_layout) and not enabled:
+		recovered_layout.visible = false
+
+
+func _begin_region_stream(body: Node3D, region_title: String, detail: String) -> int:
+	region_streaming = true
+	var character := body as CharacterBody3D
+	if is_instance_valid(character):
+		character.velocity = Vector3.ZERO
+	body.set_physics_process(false)
+	region_load_started.emit(region_title, detail)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return Time.get_ticks_usec()
+
+
+func _finish_region_stream(body: Node3D, loading_started: int) -> void:
+	if DisplayServer.get_name() != "headless":
+		var elapsed := float(Time.get_ticks_usec() - loading_started) / 1000000.0
+		var remaining := maxf(0.0, 0.42 - elapsed)
+		if remaining > 0.0:
+			await get_tree().create_timer(remaining).timeout
+	await get_tree().process_frame
+	region_load_finished.emit()
+	body.set_physics_process(true)
+	region_streaming = false
+
+
+func ensure_region_loaded_for_test(region_id: StringName) -> void:
+	match region_id:
+		&"school":
+			_construct_school_region()
+		&"tiberius":
+			_build_tiberius_region()
+	await get_tree().process_frame
+
+
+func unload_region_for_test(region_id: StringName) -> void:
+	match region_id:
+		&"school":
+			_release_school_region()
+		&"tiberius":
+			_release_tiberius_region()
+	await get_tree().process_frame
+
+
+func streaming_summary() -> Dictionary:
+	return {
+		"initial_build_ms": snappedf(initial_build_msec, 0.01),
+		"school_loaded": is_instance_valid(school_region),
+		"tiberius_loaded": is_instance_valid(tiberius_region),
+		"school_last_load_ms": snappedf(school_last_load_msec, 0.01),
+		"tiberius_last_load_ms": snappedf(tiberius_last_load_msec, 0.01),
+		"total_nodes": _count_subtree_nodes(get_tree().current_scene),
+		"glade_nodes": _count_subtree_nodes(base_region),
+		"school_nodes": _count_subtree_nodes(school_region),
+		"tiberius_nodes": _count_subtree_nodes(tiberius_region),
+		"collision_shapes": _count_collision_shapes(get_tree().current_scene),
+		"static_memory_mb": snappedf(float(OS.get_static_memory_usage()) / 1048576.0, 0.01),
+	}
+
+
+func _count_subtree_nodes(root: Node) -> int:
+	if not is_instance_valid(root):
+		return 0
+	var count := 1
+	for child in root.get_children():
+		count += _count_subtree_nodes(child)
+	return count
+
+
+func _count_collision_shapes(root: Node) -> int:
+	if not is_instance_valid(root):
+		return 0
+	var count := 1 if root is CollisionShape3D else 0
+	for child in root.get_children():
+		count += _count_collision_shapes(child)
+	return count
 
 
 func _set_tiberius_atmosphere(enabled: bool) -> void:
@@ -1898,6 +2724,8 @@ func _set_tiberius_atmosphere(enabled: bool) -> void:
 
 
 func _spawn_tiberius() -> void:
+	if not is_instance_valid(tiberius_region):
+		return
 	if not GameState.get_story_flag(&"tiberius_door_open"):
 		return
 	if GameState.get_story_flag(&"tiberius_defeated") or is_instance_valid(tiberius):
@@ -1926,7 +2754,7 @@ func _on_badge_challenge_requested(badge_id: StringName) -> void:
 
 
 func _spawn_badge_challenge(badge_id: StringName) -> void:
-	if not GameState.get_story_flag(&"gregor_defeated"):
+	if not is_instance_valid(school_region) or not GameState.get_story_flag(&"gregor_defeated"):
 		return
 	var key := String(badge_id)
 	if spawned_badge_challenges.get(key, false):
@@ -1956,7 +2784,7 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 				center + Vector3((index % 3 - 1) * 2.5, 0, -5 - (index / 3) * 3)
 			)
 			enemy.defeated.connect(_on_badge_enemy_defeated)
-			add_child(enemy)
+			_school_content_parent().add_child(enemy)
 	else:
 		for index in range(remaining):
 			var token = CHALLENGE_TOKEN_SCENE.instantiate()
@@ -1964,7 +2792,7 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 			token.token_name = _badge_token_name(key)
 			token.position = _world_position(_badge_token_position(key, center, index))
 			token.collected.connect(_on_badge_token_collected)
-			add_child(token)
+			_school_content_parent().add_child(token)
 
 
 func _badge_token_name(badge_id: String) -> String:
@@ -2015,20 +2843,77 @@ func _advance_school_badge(badge_id: StringName) -> void:
 
 
 func _on_school_region_entered(body: Node3D) -> void:
-	if not body.is_in_group("player") or not GameState.get_story_flag(&"gregor_defeated"):
+	if (
+		region_streaming
+		or not body.is_in_group("player")
+		or not GameState.get_story_flag(&"gregor_defeated")
+	):
 		return
-	if current_region_name != "Glade High School":
-		_set_tiberius_atmosphere(false)
-		current_region_name = "Glade High School"
-		if body.has_method("set_checkpoint"):
-			body.set_checkpoint(_world_position(Vector3(0, 2.5, -42)))
-		region_changed.emit(current_region_name)
-		message_requested.emit(
-			"Welcome to Glade High School. Earn 8 badges, then enter the big green door to earn your wings."
-		)
+	if current_region_name == "Glade High School":
+		await _leave_school_region(body)
+		return
+	var loading_started := await _begin_region_stream(
+		body, "GLADE HIGH SCHOOL", "Opening the academy gates"
+	)
+	_construct_school_region()
+	body.global_position = _world_position(Vector3(0, 2.5, -42))
+	_set_tiberius_atmosphere(false)
+	current_region_name = "Glade High School"
+	if body.has_method("set_checkpoint"):
+		body.set_checkpoint(body.global_position)
+	region_changed.emit(current_region_name)
+	await _finish_region_stream(body, loading_started)
+	message_requested.emit(
+		"Welcome to Glade High School. Earn 8 badges, then enter the big green door to earn your wings."
+	)
+
+
+func _construct_school_region() -> void:
+	if is_instance_valid(school_region):
+		return
+	var build_started := Time.get_ticks_usec()
+	school_region = Node3D.new()
+	school_region.name = "GladeHighSchoolRegion"
+	add_child(school_region)
+	var glade_root := base_region
+	base_region = school_region
+	_build_school_region()
+	base_region = glade_root
+	school_last_load_msec = float(Time.get_ticks_usec() - build_started) / 1000.0
+
+
+func _leave_school_region(body: Node3D) -> void:
+	var loading_started := await _begin_region_stream(
+		body, "THE GLADE", "Closing the academy grounds"
+	)
+	_release_school_region()
+	body.global_position = _world_position(Vector3(0, 2.5, -29.5))
+	current_region_name = "Glade Attacked" if GameState.get_story_flag(&"glade_attacked") else "Glade"
+	if body.has_method("set_checkpoint"):
+		body.set_checkpoint(body.global_position)
+	region_changed.emit(current_region_name)
+	await _finish_region_stream(body, loading_started)
+
+
+func _release_school_region() -> void:
+	if is_instance_valid(school_region):
+		school_region.queue_free()
+	school_region = null
+	school_rats.clear()
+	spawned_badge_challenges.clear()
+	ins_kade = null
+	cloud_wheel_visual = null
+	cloud_wheel_gale_gate = null
+	cloud_wheel_vault_gate = null
+
+
+func _school_content_parent() -> Node3D:
+	return school_region if is_instance_valid(school_region) else base_region
 
 
 func _spawn_school_rats() -> void:
+	if not is_instance_valid(school_region):
+		return
 	school_rats = school_rats.filter(func(rat: Node) -> bool: return is_instance_valid(rat))
 	if not school_rats.is_empty() or GameState.get_quest_state(&"rat_badge") != "active":
 		return
@@ -2042,7 +2927,7 @@ func _spawn_school_rats() -> void:
 		var rat = SCHOOL_RAT_SCENE.instantiate()
 		rat.position = _world_position(positions[index])
 		rat.defeated.connect(_on_school_enemy_defeated)
-		add_child(rat)
+		_school_content_parent().add_child(rat)
 		school_rats.append(rat)
 
 
@@ -2066,7 +2951,7 @@ func _spawn_gregor() -> void:
 	gregor = GREGOR_SCENE.instantiate()
 	gregor.position = _world_position(Vector3(7.0, 0.0, -20.0))
 	gregor.message_requested.connect(message_requested.emit)
-	add_child(gregor)
+	base_region.add_child(gregor)
 
 
 func _apply_school_gate_state(open: bool) -> void:
@@ -2142,36 +3027,110 @@ func _build_attacked_overlay() -> void:
 
 func _glade_height(local_x: float, local_z: float) -> float:
 	var authored_x := local_x / WORLD_SPAN_SCALE
-	var authored_z := -70.0 + local_z / WORLD_SPAN_SCALE
-	var side_start := 72.0 if authored_z < -34.0 else 28.0
-	var side_rise := smoothstep(side_start, 94.0, absf(authored_x))
-	var end_rise := smoothstep(170.0, 178.0, absf(authored_z + 70.0))
-	var ridge := maxf(side_rise, end_rise)
+	var authored_z := -65.0 + local_z / WORLD_SPAN_SCALE
+	var point := Vector2(authored_x, authored_z)
+	var village_corridor := 1.0 - smoothstep(13.0, 29.0, absf(authored_x))
 	var rolling := (
-		sin(authored_x * 0.085 + authored_z * 0.025) * 1.15
-		+ cos(authored_z * 0.062 - authored_x * 0.018) * 0.8
-		+ sin((authored_x + authored_z) * 0.041) * 0.45
+		sin(authored_x * 0.075 + authored_z * 0.031) * 0.72
+		+ cos(authored_z * 0.057 - authored_x * 0.021) * 0.52
+		+ sin((authored_x + authored_z) * 0.039) * 0.34
 	)
-	var meadow_ripple := sin(authored_x * 0.15) * cos(authored_z * 0.11) * 0.055
-	return -0.08 + meadow_ripple * (1.0 - ridge) + ridge * (3.5 + rolling)
+	var terrain := -0.08 + rolling * (1.0 - village_corridor * 0.92)
+	terrain += _terrain_peak(point, Vector2(46, 18), Vector2(31, 35), 7.0)
+	terrain += _terrain_peak(point, Vector2(83, -28), Vector2(43, 49), 8.8)
+	terrain += _terrain_peak(point, Vector2(101, 58), Vector2(34, 31), 7.4)
+	terrain += _terrain_peak(point, Vector2(-93, 54), Vector2(39, 37), 7.2)
+	terrain += _terrain_peak(point, Vector2(-88, -116), Vector2(37, 48), 8.5)
+	terrain += _terrain_peak(point, Vector2(72, -132), Vector2(45, 57), 7.8)
+	terrain += _terrain_peak(point, Vector2(-44, -72), Vector2(29, 38), 3.6)
+	terrain += _terrain_peak(point, Vector2(-92, -16), Vector2(24, 31), 4.6)
+	terrain += _terrain_peak(point, Vector2(-34, 57), Vector2(32, 28), 3.8)
+
+	var river_distance := _distance_to_glade_river(point)
+	var river_channel := 1.0 - smoothstep(2.7, 7.3, river_distance)
+	terrain -= river_channel * (0.62 + 0.12 * sin(authored_z * 0.17))
+
+	var lake_normalized := Vector2(
+		(authored_x - MIST_LAKE_CENTER.x) / MIST_LAKE_RADIUS.x,
+		(authored_z - MIST_LAKE_CENTER.y) / MIST_LAKE_RADIUS.y
+	)
+	var lake_radius := lake_normalized.length()
+	var lake_basin := 1.0 - smoothstep(0.82, 1.08, lake_radius)
+	var lake_floor := -3.35 + clampf(lake_radius, 0.0, 1.0) * 1.05
+	terrain = lerpf(terrain, lake_floor, lake_basin)
+	terrain += exp(-pow((lake_radius - 1.14) / 0.17, 2.0)) * 0.72
+
+	var side_boundary := smoothstep(108.0, 124.0, absf(authored_x))
+	var end_boundary := smoothstep(184.0, 204.0, absf(authored_z + 65.0))
+	var boundary := maxf(side_boundary, end_boundary)
+	terrain += boundary * (4.0 + rolling * 0.65)
+	var meadow_ripple := sin(authored_x * 0.15) * cos(authored_z * 0.11) * 0.065
+	return terrain + meadow_ripple * (1.0 - lake_basin) * (1.0 - river_channel)
 
 
 func glade_surface_height(authored_position: Vector3) -> float:
-	var base_height := _glade_height(
+	return _glade_height(
 		authored_position.x * WORLD_SPAN_SCALE,
-		(authored_position.z + 70.0) * WORLD_SPAN_SCALE
+		(authored_position.z + 65.0) * WORLD_SPAN_SCALE
 	)
-	var forest_height := _forest_mound_height(
-		(authored_position.x - 24.0) * WORLD_SPAN_SCALE,
-		(authored_position.z - 8.0) * WORLD_SPAN_SCALE
-	)
-	return maxf(base_height, forest_height)
 
 
 func _glade_grounded_position(authored_position: Vector3, lift := 0.035) -> Vector3:
 	var grounded := authored_position
 	grounded.y += glade_surface_height(authored_position) + lift
 	return _world_position(grounded)
+
+
+func _skyreach_height(
+	local_x: float,
+	local_z: float,
+	center: Vector2,
+	radius: Vector2
+) -> float:
+	var authored_point := Vector2(
+		center.x + local_x / WORLD_SPAN_SCALE,
+		center.y + local_z / WORLD_SPAN_SCALE
+	)
+	var base_height := glade_surface_height(
+		Vector3(authored_point.x, 0.0, authored_point.y)
+	)
+	return base_height + _skyreach_uplift(local_x, local_z, radius)
+
+
+func _skyreach_uplift(local_x: float, local_z: float, radius: Vector2) -> float:
+	var normalized := Vector2(
+		local_x / maxf(0.01, radius.x * WORLD_SPAN_SCALE),
+		local_z / maxf(0.01, radius.y * WORLD_SPAN_SCALE)
+	)
+	var angle := atan2(normalized.y, normalized.x)
+	var silhouette_warp := 1.0 + sin(angle * 3.0 + 0.4) * 0.075 + cos(angle * 5.0) * 0.035
+	var radial := normalized.length() * silhouette_warp
+	if radial >= 1.0:
+		return -0.28
+	var crown := pow(1.0 - smoothstep(0.1, 1.0, radial), 1.08)
+	var summit_plateau := 1.0 - smoothstep(0.08, 0.21, radial)
+	var sculpted_ribs := (
+		sin(radial * 9.0 * PI + angle * 2.0) * 0.34
+		+ cos(radial * 5.0 * PI - angle * 3.0) * 0.18
+	) * crown * smoothstep(0.08, 0.46, radial)
+	var west_lobe := exp(-Vector2(normalized.x + 0.33, normalized.y - 0.08).length_squared() * 8.0) * 2.2
+	var south_lobe := exp(-Vector2(normalized.x - 0.12, normalized.y + 0.4).length_squared() * 10.0) * 1.55
+	var uplift := crown * 28.0 + sculpted_ribs + (west_lobe + south_lobe) * crown - 0.18
+	return lerpf(uplift, 27.7, summit_plateau)
+
+
+func _skyreach_uplift_at_authored(authored_point: Vector2) -> float:
+	return _skyreach_uplift(
+		(authored_point.x - SKYREACH_CENTER.x) * WORLD_SPAN_SCALE,
+		(authored_point.y - SKYREACH_CENTER.y) * WORLD_SPAN_SCALE,
+		SKYREACH_RADIUS
+	)
+
+
+func _skyreach_surface_height_at_authored(authored_point: Vector2) -> float:
+	return glade_surface_height(Vector3(authored_point.x, 0.0, authored_point.y)) + (
+		_skyreach_uplift_at_authored(authored_point)
+	)
 
 
 func _forest_mound_height(local_x: float, local_z: float) -> float:
@@ -2181,6 +3140,47 @@ func _forest_mound_height(local_x: float, local_z: float) -> float:
 	var mound := pow(clampf(1.0 - radial, 0.0, 1.0), 1.55)
 	var asymmetry := 1.0 + normalized_x * 0.08 - normalized_z * 0.05
 	return -0.03 + mound * 4.25 * asymmetry
+
+
+func _terrain_peak(
+	point: Vector2, center: Vector2, spread: Vector2, height: float
+) -> float:
+	var normalized := Vector2(
+		(point.x - center.x) / maxf(0.01, spread.x),
+		(point.y - center.y) / maxf(0.01, spread.y)
+	)
+	return exp(-normalized.length_squared() * 1.7) * height
+
+
+func _distance_to_glade_river(point: Vector2) -> float:
+	var closest := INF
+	for index in range(GLADE_RIVER_PATH.size() - 1):
+		closest = minf(
+			closest,
+			_point_segment_distance(point, GLADE_RIVER_PATH[index], GLADE_RIVER_PATH[index + 1])
+		)
+	return closest
+
+
+func _point_segment_distance(point: Vector2, start: Vector2, finish: Vector2) -> float:
+	var segment := finish - start
+	var length_squared := segment.length_squared()
+	if length_squared <= 0.0001:
+		return point.distance_to(start)
+	var amount := clampf((point - start).dot(segment) / length_squared, 0.0, 1.0)
+	return point.distance_to(start + segment * amount)
+
+
+func _is_glade_water_position(authored_position: Vector3, bank_margin := 0.0) -> bool:
+	var point := Vector2(authored_position.x, authored_position.z)
+	var lake_normalized := Vector2(
+		(point.x - MIST_LAKE_CENTER.x) / MIST_LAKE_RADIUS.x,
+		(point.y - MIST_LAKE_CENTER.y) / MIST_LAKE_RADIUS.y
+	)
+	return (
+		lake_normalized.length() < 1.04 + bank_margin * 0.025
+		or _distance_to_glade_river(point) < 3.5 + bank_margin
+	)
 
 
 func _tiberius_height(local_x: float, local_z: float) -> float:
@@ -2357,6 +3357,57 @@ func _material(
 	if color.a < 1.0:
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return material
+
+
+func _skyreach_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+uniform sampler2D grass_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D rock_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+varying vec3 world_vertex;
+varying vec3 world_normal;
+
+vec3 triplanar_sample(sampler2D source_texture, vec3 position, vec3 normal_value, float scale_value) {
+	vec3 weights = pow(abs(normal_value), vec3(4.0));
+	weights /= max(0.001, weights.x + weights.y + weights.z);
+	vec3 x_projection = texture(source_texture, position.zy * scale_value).rgb;
+	vec3 y_projection = texture(source_texture, position.xz * scale_value).rgb;
+	vec3 z_projection = texture(source_texture, position.xy * scale_value).rgb;
+	return x_projection * weights.x + y_projection * weights.y + z_projection * weights.z;
+}
+
+void vertex() {
+	world_vertex = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+void fragment() {
+	vec3 normal_value = normalize(world_normal);
+	vec3 grass = triplanar_sample(grass_texture, world_vertex, normal_value, 0.052);
+	vec3 rock = triplanar_sample(rock_texture, world_vertex, normal_value, 0.075);
+	float upward = smoothstep(0.58, 0.92, normal_value.y);
+	float strata_wave = sin(world_vertex.y * 2.25 + world_vertex.x * 0.055 + world_vertex.z * 0.035) * 0.5 + 0.5;
+	float strata = smoothstep(0.54, 0.86, strata_wave) * (1.0 - upward * 0.78);
+	float rock_mix = clamp((1.0 - upward) * 0.88 + strata * 0.34, 0.0, 0.92);
+	vec3 grassy_color = grass * vec3(0.62, 0.86, 0.5);
+	vec3 rocky_color = rock * vec3(0.62, 0.58, 0.5);
+	ALBEDO = mix(grassy_color, rocky_color, rock_mix);
+	ROUGHNESS = mix(0.82, 0.94, rock_mix);
+	SPECULAR = 0.22;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter(
+		"grass_texture", load("res://assets/textures/glade_meadow_painted_v1.png")
+	)
+	material.set_shader_parameter(
+		"rock_texture", load("res://assets/textures/glade_boulder_painted_v1.png")
+	)
 	return material
 
 

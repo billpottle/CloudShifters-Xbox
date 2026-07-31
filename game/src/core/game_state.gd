@@ -5,7 +5,7 @@ signal progression_changed
 signal quest_changed(quest_id: StringName, state: String)
 signal level_increased(new_level: int, health_gain: int, aura_gain: int)
 
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 const SAVE_PATH := "user://cloud_shifters_save.json"
 const SCHOOL_BADGE_TARGETS := {
 	"rat_badge": 7,
@@ -104,6 +104,7 @@ var player: Dictionary = {
 	"aura": 10,
 	"max_aura": 10,
 	"gold": 20,
+	"rescues": 0,
 	"inventory": ["fists"],
 	"equipped_weapon": "fists",
 }
@@ -155,6 +156,7 @@ func new_game() -> void:
 		"aura": 10,
 		"max_aura": 10,
 		"gold": 20,
+		"rescues": 0,
 		"inventory": ["fists"],
 		"equipped_weapon": "fists",
 	}
@@ -324,7 +326,7 @@ func purchase_or_equip_weapon(weapon_id: StringName) -> Dictionary:
 	if gold < cost:
 		return {
 			"success": false,
-			"message": "You need %d more cloud coins." % (cost - gold),
+			"message": "You need %d more aros." % (cost - gold),
 		}
 	player["gold"] = gold - cost
 	var inventory: Array = player.get("inventory", []).duplicate()
@@ -362,14 +364,13 @@ func max_aura_for_level(level: int) -> int:
 
 
 func get_rescue_count() -> int:
-	var count := 0
-	if get_quest_state(&"help_lep") == "complete":
-		count += 1
-	if get_story_flag(&"has_wings"):
-		count += 1
-	if get_story_flag(&"village_defended"):
-		count += 1
-	return count
+	return maxi(0, int(player.get("rescues", 0)))
+
+
+func record_rescue() -> int:
+	player["rescues"] = get_rescue_count() + 1
+	progression_changed.emit()
+	return int(player["rescues"])
 
 
 func set_player_health(value: int) -> void:
@@ -474,6 +475,7 @@ func _normalize_player_progression() -> void:
 		new_max_aura
 	)
 	player["gold"] = maxi(0, int(player.get("gold", 0)))
+	player["rescues"] = maxi(0, int(player.get("rescues", 0)))
 	var inventory: Array = player.get("inventory", []).duplicate()
 	if not "fists" in inventory:
 		inventory.push_front("fists")

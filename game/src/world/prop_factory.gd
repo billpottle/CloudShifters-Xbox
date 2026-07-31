@@ -23,6 +23,15 @@ const GLADE_FALLEN_LOG_SCENE: PackedScene = preload(
 const GLADE_CAMPFIRE_SCENE: PackedScene = preload(
 	"res://assets/art/blender/environment/glade_campfire.glb"
 )
+const GLADE_ROUNDHOUSE_SCENE: PackedScene = preload(
+	"res://assets/art/blender/village/glade_roundhouse.glb"
+)
+const GLADE_WORKSHOP_SCENE: PackedScene = preload(
+	"res://assets/art/blender/village/glade_workshop.glb"
+)
+const GLADE_TOWER_HOME_SCENE: PackedScene = preload(
+	"res://assets/art/blender/village/glade_tower_home.glb"
+)
 const SMALL_PROP_VISIBILITY_RANGE := 82.0
 const TREE_VISIBILITY_RANGE := 125.0
 const DEFAULT_PROP_VISIBILITY_RANGE := 165.0
@@ -143,29 +152,36 @@ func create_from_source(
 
 
 func create_house(
-	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
+	parent: Node3D,
+	prop_name: String,
+	position_value: Vector3,
+	scale_value := 1.0,
+	variant_index := -1
 ) -> Node3D:
-	var root := _root(parent, prop_name, position_value, scale_value, true)
-	var plaster := material("house_plaster", Color(0.82, 0.72, 0.54))
-	var timber := material("timber", Color(0.78, 0.68, 0.58), WOOD_TEXTURE, 0.42)
-	var stone := material("roof_stone", Color(0.72, 0.8, 0.9), STONE_TEXTURE, 0.34)
-	var foundation := material("house_foundation", Color(0.38, 0.43, 0.48), STONE_TEXTURE, 0.3)
-	_box(root, Vector3(0, 0.28, 0), Vector3(7.2, 0.56, 6.0), foundation)
-	_box(root, Vector3(0, 2.0, 0), Vector3(6.8, 4.0, 5.6), plaster)
-	_prism(root, Vector3(0, 4.85, 0), Vector3(7.8, 2.25, 6.5), stone)
-	for x in [-3.38, 3.38]:
-		_cylinder(root, Vector3(x, 2.08, 2.82), 0.11, 0.15, 4.15, timber, 8)
-	for side in [-1.0, 1.0]:
-		_box(root, Vector3(side * 1.86, 4.32, 2.92), Vector3(4.25, 0.22, 0.24), timber, Vector3(0, 0, side * 0.5))
-	for x in [-3.1, 0.0, 3.1]:
-		_box(root, Vector3(x, 2.05, 2.86), Vector3(0.28, 4.1, 0.28), timber)
-	for y in [0.2, 3.85]:
-		_box(root, Vector3(0, y, 2.86), Vector3(6.4, 0.25, 0.25), timber)
-	_add_door_parts(root, Vector3(0, 1.25, 2.91), 1.0)
-	_add_window_parts(root, Vector3(-2.05, 2.15, 2.91), 0.8)
-	_add_window_parts(root, Vector3(2.05, 2.15, 2.91), 0.8)
-	_cylinder(root, Vector3(2.25, 5.05, -0.7), 0.42, 0.5, 2.2, stone, 7)
-	_collision_box(root, Vector3(0, 2.0, 0), Vector3(6.8, 4.0, 5.6))
+	var resolved_variant := (
+		variant_index if variant_index >= 0 else absi(prop_name.hash()) % 3
+	)
+	var selected_scene := GLADE_ROUNDHOUSE_SCENE
+	var collision_center := Vector3(0, 2.15, 0)
+	var collision_size := Vector3(6.35, 4.3, 5.45)
+	var variant_group := "village_roundhouse"
+	match resolved_variant % 3:
+		1:
+			selected_scene = GLADE_WORKSHOP_SCENE
+			collision_center = Vector3(0, 2.1, 0)
+			collision_size = Vector3(8.25, 4.2, 5.75)
+			variant_group = "village_workshop"
+		2:
+			selected_scene = GLADE_TOWER_HOME_SCENE
+			collision_center = Vector3(0, 3.55, 0)
+			collision_size = Vector3(5.7, 7.1, 5.1)
+			variant_group = "village_tower_home"
+	var root := _authored_prop(
+		parent, prop_name, position_value, scale_value, selected_scene, true
+	)
+	root.add_to_group("village_building")
+	root.add_to_group(variant_group)
+	_collision_box(root, collision_center, collision_size)
 	return root
 
 

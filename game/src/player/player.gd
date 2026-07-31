@@ -9,6 +9,8 @@ signal aura_charge_changed(portion: float, charging: bool)
 @export var move_speed := 8.5
 @export var sprint_multiplier := 1.75
 @export var flight_move_multiplier := 1.45
+@export var wade_speed_multiplier := 0.78
+@export var swim_speed_multiplier := 0.68
 @export var acceleration := 24.0
 @export var jump_velocity := 8.0
 @export var mouse_sensitivity := 0.0025
@@ -26,6 +28,8 @@ signal aura_charge_changed(portion: float, charging: bool)
 @export var hit_invulnerability := 0.72
 @export var respawn_invulnerability := 2.0
 @export var respawn_delay := 0.85
+@export var fall_rescue_height := -12.0
+@export var winged_fall_rescue_height := -32.0
 
 @onready var visuals: Node3D = $Visuals
 @onready var camera_yaw: Node3D = $CameraYaw
@@ -49,6 +53,10 @@ var aura_charging := false
 var aura_charge_time := 0.0
 var aura_charge_effect: MeshInstance3D
 var equipped_weapon_id: StringName = &"fists"
+var water_contacts: Dictionary = {}
+var swimming := false
+var water_splash_cooldown := 0.0
+var fall_warning_cooldown := 0.0
 
 
 func _ready() -> void:
@@ -133,17 +141,36 @@ func _physics_process(delta: float) -> void:
 	_update_interaction_target()
 	_update_combat_state()
 	_update_controller_camera(delta)
+	fall_warning_cooldown = maxf(0.0, fall_warning_cooldown - delta)
+	if not recovering_from_defeat:
+		_check_world_fall()
 	if recovering_from_defeat:
 		_cancel_aura_charge()
 		sprinting = false
 		velocity = Vector3.ZERO
 		return
+	water_splash_cooldown = maxf(0.0, water_splash_cooldown - delta)
+	var water_state := _current_water_state()
+	var in_water := not water_state.is_empty()
+	var water_surface := float(water_state.get("surface_height", -1000.0))
+	swimming = (
+		in_water
+		and bool(water_state.get("deep_water", false))
+		and global_position.y < water_surface - 0.52
+	)
 	var flying := GameState.get_story_flag(&"has_wings") and Input.is_action_pressed("flight")
 	if flying:
 		velocity.y = move_toward(velocity.y, flight_velocity, 18.0 * delta)
+	elif swimming:
+		var swim_height := water_surface - 1.02
+		var buoyancy_target := clampf((swim_height - global_position.y) * 3.2, -1.8, 2.4)
+		velocity.y = move_toward(velocity.y, buoyancy_target, 7.5 * delta)
 	elif not is_on_floor():
 		velocity.y -= gravity * delta
-	if Input.is_action_just_pressed("jump") and is_on_floor():
+	if Input.is_action_just_pressed("jump") and swimming:
+		velocity.y = 3.1
+		_spawn_water_splash(water_surface, true)
+	elif Input.is_action_just_pressed("jump") and is_on_floor():
 		velocity.y = jump_velocity
 		AudioManager.play_sfx("jump", 1.0 + randf_range(-0.035, 0.035))
 
@@ -152,6 +179,7 @@ func _physics_process(delta: float) -> void:
 		Input.is_action_pressed("sprint")
 		and input_vector.length_squared() > 0.01
 		and not flying
+		and not in_water
 	)
 	var forward := -camera_yaw.global_transform.basis.z
 	var right := camera_yaw.global_transform.basis.x
@@ -163,6 +191,10 @@ func _physics_process(delta: float) -> void:
 	var target_speed := move_speed
 	if flying:
 		target_speed *= flight_move_multiplier
+	elif swimming:
+		target_speed *= swim_speed_multiplier
+	elif in_water:
+		target_speed *= wade_speed_multiplier
 	elif sprinting:
 		target_speed *= sprint_multiplier
 	var target_velocity := direction * target_speed
@@ -175,6 +207,95 @@ func _physics_process(delta: float) -> void:
 			min(1.0, delta * 10.0)
 		)
 	move_and_slide()
+	_update_water_splashes(direction, in_water, swimming, water_surface)
+
+
+func enter_water(
+	volume: Area3D, surface_height: float, deep_water: bool, water_label: String
+) -> void:
+	var was_dry := water_contacts.is_empty()
+	water_contacts[volume.get_instance_id()] = {
+		"volume": volume,
+		"surface_height": surface_height,
+		"deep_water": deep_water,
+		"water_label": water_label,
+	}
+	if was_dry:
+		_spawn_water_splash(surface_height, true)
+
+
+func exit_water(volume: Area3D) -> void:
+	water_contacts.erase(volume.get_instance_id())
+	if water_contacts.is_empty():
+		swimming = false
+
+
+func _current_water_state() -> Dictionary:
+	var state: Dictionary = {}
+	var expired: Array[int] = []
+	for contact_id in water_contacts:
+		var contact: Dictionary = water_contacts[contact_id]
+		if not is_instance_valid(contact.get("volume")):
+			expired.append(int(contact_id))
+			continue
+		var contact_surface := float(contact.get("surface_height", -1000.0))
+		var current_surface := float(state.get("surface_height", -1000.0))
+		if (
+			state.is_empty()
+			or contact_surface > current_surface + 0.001
+			or (
+				absf(contact_surface - current_surface) <= 0.001
+				and bool(contact.get("deep_water", false))
+				and not bool(state.get("deep_water", false))
+			)
+		):
+			state = contact
+	for contact_id in expired:
+		water_contacts.erase(contact_id)
+	return state
+
+
+func _update_water_splashes(
+	direction: Vector3, in_water: bool, is_swimming: bool, water_surface: float
+) -> void:
+	if not in_water or direction.length_squared() <= 0.04 or water_splash_cooldown > 0.0:
+		return
+	water_splash_cooldown = 0.32 if is_swimming else 0.46
+	_spawn_water_splash(water_surface, is_swimming)
+
+
+func _spawn_water_splash(surface_height: float, large: bool) -> void:
+	if surface_height < -100.0 or not is_inside_tree():
+		return
+	water_splash_cooldown = maxf(water_splash_cooldown, 0.26)
+	AudioManager.play_sfx("splash", 0.94 + randf_range(-0.06, 0.08), -1.0)
+	var splash := Node3D.new()
+	splash.name = "WaterSplash"
+	splash.add_to_group("water_splash")
+	get_parent().add_child(splash)
+	splash.global_position = Vector3(global_position.x, surface_height + 0.035, global_position.z)
+	var tween := splash.create_tween().set_parallel(true)
+	for index in range(2 if large else 1):
+		var ring := MeshInstance3D.new()
+		var mesh := TorusMesh.new()
+		mesh.inner_radius = 0.44 + float(index) * 0.13
+		mesh.outer_radius = 0.5 + float(index) * 0.16
+		mesh.rings = 24
+		mesh.ring_segments = 6
+		ring.mesh = mesh
+		ring.scale = Vector3.ONE * (0.45 + float(index) * 0.12)
+		var material := StandardMaterial3D.new()
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.albedo_color = Color(0.64, 0.94, 1.0, 0.7 - float(index) * 0.16)
+		material.emission_enabled = true
+		material.emission = Color(0.12, 0.62, 0.9)
+		material.emission_energy_multiplier = 1.6
+		ring.material_override = material
+		splash.add_child(ring)
+		tween.tween_property(ring, "scale", Vector3.ONE * (2.0 + float(index) * 0.5), 0.48)
+		tween.tween_property(material, "albedo_color", Color(0.64, 0.94, 1.0, 0.0), 0.48)
+	tween.chain().tween_callback(splash.queue_free)
 
 
 func _on_story_flag_changed(flag_name: StringName, value: bool) -> void:
@@ -348,10 +469,65 @@ func combat_summary() -> Dictionary:
 		"aura_burst_max_damage": 104 + int(GameState.player.get("level", 1)) * 2,
 		"move_speed": move_speed,
 		"sprint_speed": move_speed * sprint_multiplier,
+		"wade_speed": move_speed * wade_speed_multiplier,
+		"swim_speed": move_speed * swim_speed_multiplier,
+		"water_contacts": water_contacts.size(),
+		"swimming": swimming,
 		"hit_invulnerability": hit_invulnerability,
 		"respawn_invulnerability": respawn_invulnerability,
+		"fall_rescue_height": fall_rescue_height,
+		"winged_fall_rescue_height": winged_fall_rescue_height,
+		"rescue_count": GameState.get_rescue_count(),
 		"recovering": recovering_from_defeat,
 	}
+
+
+func rescue_from_fall(
+	return_position := Vector3(INF, INF, INF),
+	rescue_message := "Cadin fell beyond the cloud edge. A Glade rescue team is bringing him back…"
+) -> void:
+	if recovering_from_defeat:
+		return
+	recovering_from_defeat = true
+	velocity = Vector3.ZERO
+	_cancel_aura_charge()
+	var rescue_number := GameState.record_rescue()
+	AudioManager.play_sfx("portal", 0.82, -1.5)
+	if visuals.has_method("play_defeat"):
+		visuals.play_defeat()
+	message_requested.emit("RESCUE %d — %s" % [rescue_number, rescue_message])
+	await get_tree().create_timer(respawn_delay).timeout
+	var destination := spawn_position
+	if not is_inf(return_position.x) and not is_inf(return_position.y) and not is_inf(return_position.z):
+		destination = return_position
+	global_position = destination
+	velocity = Vector3.ZERO
+	water_contacts.clear()
+	swimming = false
+	GameState.set_player_health(int(GameState.player.get("max_health", 100)))
+	health_changed.emit(
+		int(GameState.player.get("health", 100)), int(GameState.player.get("max_health", 100))
+	)
+	invulnerability_time = respawn_invulnerability
+	recovering_from_defeat = false
+	if visuals.has_method("play_recover"):
+		visuals.play_recover()
+	message_requested.emit("Rescued at the last safe point — protected briefly.")
+
+
+func _check_world_fall() -> void:
+	var has_wings := GameState.get_story_flag(&"has_wings")
+	var rescue_height := winged_fall_rescue_height if has_wings else fall_rescue_height
+	if global_position.y < rescue_height:
+		var detail := (
+			"Even with wings, Cadin fell below the recoverable cloud layer."
+			if has_wings
+			else "Without wings, Cadin could not recover from the cloud edge."
+		)
+		rescue_from_fall(spawn_position, detail)
+	elif has_wings and global_position.y < fall_rescue_height and fall_warning_cooldown <= 0.0:
+		fall_warning_cooldown = 3.0
+		message_requested.emit("Wings can still save this fall — hold Shift or the right bumper to climb!")
 
 
 func _recover_from_defeat() -> void:

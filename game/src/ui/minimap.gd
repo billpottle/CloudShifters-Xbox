@@ -92,6 +92,13 @@ func _draw_frame(palette: Dictionary) -> void:
 
 
 func _draw_land_shape(map_range: float, palette: Dictionary) -> void:
+	if not _is_school_region() and not _is_tiberius_region():
+		# The expanded Glade is now much larger than the local minimap view. A
+		# local terrain disc stays valid at the outer forests and cloud shelves,
+		# where clamping the old global outline produced self-intersections.
+		draw_circle(MAP_CENTER, MAP_RADIUS - 2.5, palette.ground)
+		draw_arc(MAP_CENTER, MAP_RADIUS - 2.5, 0.0, TAU, 80, palette.shore, 2.0, true)
+		return
 	var mapped_points := PackedVector2Array()
 	for authored_point in _land_outline():
 		mapped_points.append(
@@ -175,7 +182,17 @@ func _draw_region_geometry(map_range: float, palette: Dictionary) -> void:
 		Vector3(0, 0, 28), Vector3(0, 0, 6), Vector3(0, 0, -20),
 		Vector3(0, 0, -40), Vector3(0, 0, -62),
 	], map_range, Color(0.22, 0.13, 0.07, 0.9), palette.path)
-	_draw_feature(Vector3(-34, 0, -10), map_range, Color(0.08, 0.53, 0.69, 0.8), 8.5)
+	_draw_authored_route([
+		Vector3(-28, 0, 31), Vector3(-43, 0, 35), Vector3(-67, 0, 37),
+		Vector3(-80, 0, 52), Vector3(-67, 0, 67), Vector3(-48, 0, 59),
+		Vector3(-53, 0, 44), Vector3(-70, 0, 47), Vector3(-61, 0, 54),
+	], map_range, Color(0.18, 0.13, 0.08, 0.88), Color(0.78, 0.54, 0.26, 0.9), 3.5)
+	_draw_feature(Vector3(-40, 0, 40), map_range, Color(0.68, 0.88, 1.0, 0.88), 6.0)
+	_draw_authored_route([
+		Vector3(94, 0, 45), Vector3(66, 0, 31), Vector3(38, 0, 13),
+		Vector3(10, 0, -4), Vector3(-20, 0, -14), Vector3(-46, 0, -18),
+	], map_range, Color(0.025, 0.18, 0.28, 0.95), Color(0.1, 0.68, 0.74, 0.92), 5.5)
+	_draw_feature(Vector3(-53, 0, -18), map_range, Color(0.08, 0.53, 0.69, 0.8), 13.0)
 
 
 func _draw_authored_route(
@@ -299,7 +316,9 @@ func _glade_landmarks() -> Array:
 	var landmarks := [
 		_marker(Vector3(8, 0, 5), "LEP", "friend"),
 		_marker(Vector3(0, 0, -35), "SCHOOL", "school"),
-		_marker(Vector3(24, 0, 8), "FOREST", "place"),
+		_marker(Vector3(69, 0, 8), "DEEP FOREST", "place"),
+		_marker(Vector3(-53, 0, -18), "MIST LAKE", "place"),
+		_marker(Vector3(-40, 0, 40), "SKYREACH", "place"),
 	]
 	if attacked or region_name.contains("Attacked"):
 		if GameState.get_quest_state(&"attacked_return") == "active":
@@ -395,7 +414,7 @@ func _map_range() -> float:
 		# The academy grounds are long and broad. Pull back far enough that the
 		# campus shoreline remains visible from its central play area.
 		return 195.0
-	return 115.0
+	return 185.0
 
 
 func _palette() -> Dictionary:

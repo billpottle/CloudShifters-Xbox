@@ -50,12 +50,111 @@ func create_water(
 	var instance := MeshInstance3D.new()
 	instance.name = water_name
 	instance.add_to_group("world_visual")
+	instance.add_to_group("water_surface")
 	instance.position = position_value
 	var mesh := PlaneMesh.new()
 	mesh.size = size
 	mesh.subdivide_width = 48
 	mesh.subdivide_depth = 48
 	instance.mesh = mesh
+	instance.material_override = _water_material(deep_color, shallow_color)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+
+func create_water_ellipse(
+	parent: Node3D,
+	water_name: String,
+	position_value: Vector3,
+	radius: Vector2,
+	deep_color := Color(0.035, 0.2, 0.34),
+	shallow_color := Color(0.1, 0.62, 0.68),
+	segments := 64
+) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = water_name
+	instance.add_to_group("world_visual")
+	instance.add_to_group("water_surface")
+	instance.position = position_value
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := maxi(24, segments)
+	for index in range(count):
+		var angle0 := TAU * float(index) / float(count)
+		var angle1 := TAU * float(index + 1) / float(count)
+		var edge0 := 1.0 + sin(angle0 * 5.0 + 0.7) * 0.035 + cos(angle0 * 9.0) * 0.018
+		var edge1 := 1.0 + sin(angle1 * 5.0 + 0.7) * 0.035 + cos(angle1 * 9.0) * 0.018
+		_add_water_vertex(surface, Vector3.ZERO, Vector2(0.5, 0.5))
+		_add_water_vertex(
+			surface,
+			Vector3(cos(angle0) * radius.x * edge0, 0.0, sin(angle0) * radius.y * edge0),
+			Vector2(0.5 + cos(angle0) * 0.5, 0.5 + sin(angle0) * 0.5)
+		)
+		_add_water_vertex(
+			surface,
+			Vector3(cos(angle1) * radius.x * edge1, 0.0, sin(angle1) * radius.y * edge1),
+			Vector2(0.5 + cos(angle1) * 0.5, 0.5 + sin(angle1) * 0.5)
+		)
+	instance.mesh = surface.commit()
+	instance.material_override = _water_material(deep_color, shallow_color)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+
+func create_water_ribbon(
+	parent: Node3D,
+	water_name: String,
+	control_points: PackedVector3Array,
+	width: float,
+	deep_color := Color(0.035, 0.2, 0.34),
+	shallow_color := Color(0.1, 0.62, 0.68),
+	samples_per_span := 8
+) -> MeshInstance3D:
+	var instance := MeshInstance3D.new()
+	instance.name = water_name
+	instance.add_to_group("world_visual")
+	instance.add_to_group("water_surface")
+	if control_points.size() < 2:
+		parent.add_child(instance)
+		return instance
+	var points := _sample_water_curve(control_points, maxi(3, samples_per_span))
+	var left_edge := PackedVector3Array()
+	var right_edge := PackedVector3Array()
+	for index in range(points.size()):
+		var previous: Vector3 = points[maxi(0, index - 1)]
+		var next: Vector3 = points[mini(points.size() - 1, index + 1)]
+		var tangent := next - previous
+		tangent.y = 0.0
+		if tangent.length_squared() < 0.001:
+			tangent = Vector3.FORWARD
+		tangent = tangent.normalized()
+		var side := Vector3(-tangent.z, 0.0, tangent.x)
+		var organic_width := width * (
+			1.0 + sin(float(index) * 1.37) * 0.055 + sin(float(index) * 0.43) * 0.025
+		)
+		left_edge.append(points[index] - side * organic_width * 0.5)
+		right_edge.append(points[index] + side * organic_width * 0.5)
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for index in range(points.size() - 1):
+		var v0 := float(index) / float(points.size() - 1)
+		var v1 := float(index + 1) / float(points.size() - 1)
+		_add_water_vertex(surface, left_edge[index], Vector2(0.0, v0))
+		_add_water_vertex(surface, left_edge[index + 1], Vector2(0.0, v1))
+		_add_water_vertex(surface, right_edge[index], Vector2(1.0, v0))
+		_add_water_vertex(surface, right_edge[index], Vector2(1.0, v0))
+		_add_water_vertex(surface, left_edge[index + 1], Vector2(0.0, v1))
+		_add_water_vertex(surface, right_edge[index + 1], Vector2(1.0, v1))
+	instance.mesh = surface.commit()
+	instance.material_override = _water_material(deep_color, shallow_color)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
+	return instance
+
+
+func _water_material(deep_color: Color, shallow_color: Color) -> ShaderMaterial:
 	var shader := Shader.new()
 	shader.code = """
 shader_type spatial;
@@ -90,10 +189,38 @@ void fragment() {
 	shader_material.shader = shader
 	shader_material.set_shader_parameter("deep_color", deep_color)
 	shader_material.set_shader_parameter("shallow_color", shallow_color)
-	instance.material_override = shader_material
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(instance)
-	return instance
+	return shader_material
+
+
+func _add_water_vertex(surface: SurfaceTool, point: Vector3, uv: Vector2) -> void:
+	surface.set_normal(Vector3.UP)
+	surface.set_uv(uv)
+	surface.add_vertex(point)
+
+
+func _sample_water_curve(
+	control_points: PackedVector3Array, samples_per_span: int
+) -> PackedVector3Array:
+	var sampled := PackedVector3Array()
+	for span in range(control_points.size() - 1):
+		var p0: Vector3 = control_points[maxi(0, span - 1)]
+		var p1: Vector3 = control_points[span]
+		var p2: Vector3 = control_points[span + 1]
+		var p3: Vector3 = control_points[mini(control_points.size() - 1, span + 2)]
+		for sample in range(samples_per_span):
+			var t := float(sample) / float(samples_per_span)
+			var t2 := t * t
+			var t3 := t2 * t
+			sampled.append(
+				0.5 * (
+					2.0 * p1
+					+ (-p0 + p2) * t
+					+ (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+					+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+				)
+			)
+	sampled.append(control_points[control_points.size() - 1])
+	return sampled
 
 
 func create_grass_field(
@@ -324,44 +451,6 @@ void fragment() {
 	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(sea)
 	return sea
-
-
-func create_waterfall(
-	parent: Node3D,
-	waterfall_name: String,
-	position_value: Vector3,
-	size: Vector2
-) -> MeshInstance3D:
-	var fall := MeshInstance3D.new()
-	fall.name = waterfall_name
-	fall.add_to_group("world_visual")
-	fall.position = position_value
-	var mesh := QuadMesh.new()
-	mesh.size = size
-	fall.mesh = mesh
-	var shader := Shader.new()
-	shader.code = """
-shader_type spatial;
-render_mode blend_mix, depth_prepass_alpha, cull_disabled, unshaded;
-
-void fragment() {
-	float stream = sin(UV.x * 34.0 + sin(UV.y * 7.0) * 2.0) * 0.5 + 0.5;
-	float rush = sin(UV.y * 58.0 - TIME * 7.0 + UV.x * 8.0) * 0.5 + 0.5;
-	float edge = smoothstep(0.0, 0.1, UV.x) * smoothstep(0.0, 0.1, 1.0 - UV.x);
-	vec3 deep = vec3(0.05, 0.38, 0.68);
-	vec3 foam = vec3(0.72, 0.96, 1.0);
-	vec3 color = mix(deep, foam, clamp(stream * 0.35 + rush * 0.65, 0.0, 1.0));
-	ALBEDO = color;
-	EMISSION = color * 0.22;
-	ALPHA = edge * (0.74 + rush * 0.22);
-}
-"""
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	fall.material_override = material
-	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(fall)
-	return fall
 
 
 func create_ambient_motes(

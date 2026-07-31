@@ -21,6 +21,10 @@ var minimap: Control
 var pause_menu: Control
 var level_up_overlay: Control
 var shop_menu: Control
+var loading_overlay: Control
+var loading_title: Label
+var loading_detail: Label
+var loading_progress: ProgressBar
 var bound_player: Node3D
 var bound_world: Node3D
 var message_serial := 0
@@ -43,6 +47,7 @@ func _ready() -> void:
 	_build_shop_menu()
 	_build_pause_menu()
 	_build_level_up_overlay()
+	_build_loading_overlay()
 	InputPrompts.mode_changed.connect(_on_input_mode_changed)
 	GameState.progression_changed.connect(_refresh_status)
 	GameState.level_increased.connect(_on_level_increased)
@@ -51,6 +56,103 @@ func _ready() -> void:
 	_refresh_input_prompts()
 	_refresh_status()
 	_update_quest(&"help_lep", GameState.get_quest_state(&"help_lep"))
+
+
+func _process(delta: float) -> void:
+	if is_instance_valid(loading_overlay) and loading_overlay.visible:
+		loading_progress.value = minf(92.0, loading_progress.value + delta * 58.0)
+
+
+func _build_loading_overlay() -> void:
+	loading_overlay = Control.new()
+	loading_overlay.name = "RegionLoadingOverlay"
+	loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	loading_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	loading_overlay.z_index = 500
+	add_child(loading_overlay)
+
+	var veil := ColorRect.new()
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	veil.color = Color(0.008, 0.025, 0.055, 0.985)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	loading_overlay.add_child(veil)
+
+	for index in range(5):
+		var shard := Polygon2D.new()
+		var x := -180.0 + float(index) * 360.0
+		shard.polygon = PackedVector2Array([
+			Vector2(x, -80), Vector2(x + 250, -80),
+			Vector2(x - 130, 900), Vector2(x - 380, 900),
+		])
+		shard.color = Color(0.02, 0.2 + float(index % 2) * 0.08, 0.38, 0.12)
+		loading_overlay.add_child(shard)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -330
+	panel.offset_top = -135
+	panel.offset_right = 330
+	panel.offset_bottom = 135
+	panel.add_theme_stylebox_override(
+		"panel", _panel_style(Color(0.018, 0.045, 0.085, 0.97), Color(0.15, 0.66, 0.95, 0.95), 3)
+	)
+	loading_overlay.add_child(panel)
+
+	var content := VBoxContainer.new()
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 12)
+	panel.add_child(content)
+
+	var eyebrow := Label.new()
+	eyebrow.text = "CLOUD SHIFTING"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.add_theme_font_size_override("font_size", 17)
+	eyebrow.add_theme_color_override("font_color", Color(0.25, 0.78, 1.0))
+	_outline_label(eyebrow, 4)
+	content.add_child(eyebrow)
+
+	loading_title = Label.new()
+	loading_title.text = "THE GLADE"
+	loading_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_title.add_theme_font_size_override("font_size", 38)
+	loading_title.add_theme_color_override("font_color", Color(0.94, 0.98, 1.0))
+	_outline_label(loading_title, 7)
+	content.add_child(loading_title)
+
+	loading_detail = Label.new()
+	loading_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_detail.add_theme_font_size_override("font_size", 17)
+	loading_detail.add_theme_color_override("font_color", Color(0.66, 0.78, 0.9))
+	content.add_child(loading_detail)
+
+	loading_progress = ProgressBar.new()
+	loading_progress.custom_minimum_size = Vector2(520, 12)
+	loading_progress.min_value = 0.0
+	loading_progress.max_value = 100.0
+	loading_progress.value = 18.0
+	loading_progress.show_percentage = false
+	var track := StyleBoxFlat.new()
+	track.bg_color = Color(0.01, 0.02, 0.035, 0.9)
+	track.set_corner_radius_all(6)
+	loading_progress.add_theme_stylebox_override("background", track)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.06, 0.66, 0.94, 1.0)
+	fill.set_corner_radius_all(6)
+	loading_progress.add_theme_stylebox_override("fill", fill)
+	content.add_child(loading_progress)
+	loading_overlay.visible = false
+
+
+func show_loading_screen(region_title: String, detail: String) -> void:
+	loading_title.text = region_title
+	loading_detail.text = "%s…" % detail
+	loading_progress.value = 18.0
+	loading_overlay.visible = true
+
+
+func hide_loading_screen() -> void:
+	loading_overlay.visible = false
 
 
 func _build_status_panel() -> void:
@@ -387,8 +489,7 @@ func _refresh_status() -> void:
 		int(GameState.player.get("aura", 10)),
 		int(GameState.player.get("max_aura", 10)),
 		GameState.get_rescue_count(),
-		int(GameState.player.get("gold", 0)),
-		str(GameState.get_equipped_weapon_data().get("name", "Stormforged Fists"))
+		int(GameState.player.get("gold", 0))
 	)
 
 
@@ -499,6 +600,8 @@ func hud_summary() -> Dictionary:
 	var shop_snapshot: Dictionary = shop_menu.shop_snapshot() if is_instance_valid(shop_menu) else {}
 	return {
 		"status_panel": is_instance_valid(status_panel),
+		"loading_screen": is_instance_valid(loading_overlay),
+		"loading_visible": is_instance_valid(loading_overlay) and loading_overlay.visible,
 		"debug_overlay_removed": (
 			get_node_or_null("CloudShiftersTitle") == null
 			and get_node_or_null("SourceSummary") == null
@@ -526,6 +629,8 @@ func hud_summary() -> Dictionary:
 		"level_up_growth_summary": bool(level_up_snapshot.get("has_growth_summary", false)),
 		"weapon_shop": bool(shop_snapshot.get("ready", false)),
 		"shop_weapon_count": int(shop_snapshot.get("weapon_count", 0)),
+		"shop_weapon_images": int(shop_snapshot.get("weapon_images", 0)),
+		"shop_illustrated_cards": bool(shop_snapshot.get("illustrated_cards", false)),
 		"shop_currency_visible": bool(shop_snapshot.get("currency_visible", false)),
 	}
 
