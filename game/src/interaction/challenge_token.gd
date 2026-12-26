@@ -4,6 +4,7 @@ signal collected(badge_id: StringName)
 
 @export var badge_id: StringName
 @export var token_name := "Challenge Target"
+var collected_flag: StringName
 
 
 func _ready() -> void:
@@ -18,13 +19,16 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if not body.is_in_group("player"):
+	if is_queued_for_deletion() or not body.is_in_group("player"):
 		return
 	if (
 		not GameState.get_story_flag(&"gregor_defeated")
 		or GameState.get_quest_state(badge_id) != "active"
 	):
 		return
+	if GameState.get_story_flag(collected_flag):
+		return
+	GameState.set_story_flag(collected_flag, true)
 	AudioManager.play_sfx("pickup", 1.0 + float(abs(String(badge_id).hash()) % 5) * 0.018)
 	GameState.add_gold(2)
 	collected.emit(badge_id)
@@ -40,42 +44,10 @@ func _build_visual() -> void:
 			_add_sphere(visual, Vector3(0, -0.05, 0), Vector3(0.48, 0.62, 0.48), Color(0.82, 0.08, 0.06))
 			_add_cylinder(visual, Vector3(0, 0.38, 0), 0.42, 0.16, Color(0.28, 0.12, 0.04))
 			_add_cylinder(visual, Vector3(0, 0.62, 0), 0.08, 0.35, Color(0.2, 0.08, 0.03))
-		"wrath_egg_badge":
-			_add_sphere(
-				visual,
-				Vector3.ZERO,
-				Vector3(0.46, 0.72, 0.46),
-				Color(0.48, 0.1, 0.68),
-				Color(0.18, 0.02, 0.36)
-			)
-			for angle in [0.0, 2.1, 4.2]:
-				_add_sphere(
-					visual,
-					Vector3(cos(angle) * 0.32, 0.08, sin(angle) * 0.32),
-					Vector3.ONE * 0.08,
-					Color(0.86, 0.4, 1.0),
-					Color(0.3, 0.05, 0.5)
-				)
-		"fire_ball_badge":
-			_add_sphere(
-				visual,
-				Vector3.ZERO,
-				Vector3.ONE * 0.52,
-				Color(0.95, 0.24, 0.04),
-				Color(0.9, 0.08, 0.01)
-			)
-			for angle in [0.0, 1.57, 3.14, 4.71]:
-				_add_sphere(
-					visual,
-					Vector3(cos(angle) * 0.58, 0.18, sin(angle) * 0.58),
-					Vector3.ONE * 0.14,
-					Color(1.0, 0.68, 0.05),
-					Color(1.0, 0.2, 0.0)
-				)
 		_:
 			var gold := Color(0.92, 0.62, 0.08)
 			_add_cylinder(visual, Vector3(0, -0.2, 0), 0.18, 0.65, gold)
-			_add_sphere(visual, Vector3(0, 0.28, 0), Vector3(0.55, 0.42, 0.55), gold, Color(0.38, 0.14, 0.01))
+			_add_sphere(visual, Vector3(0, 0.28, 0), Vector3(0.55, 0.42, 0.55), Color(0.55, 0.19, 0.75), Color(0.14, 0.03, 0.23))
 			_add_cylinder(visual, Vector3(0, -0.55, 0), 0.46, 0.16, Color(0.3, 0.12, 0.04))
 
 

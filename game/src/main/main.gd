@@ -1,5 +1,7 @@
 extends Node3D
 
+const CAMPAIGN_CHECKS := preload("res://tests/campaign_checks.gd")
+
 @onready var world: Node3D = $World
 @onready var player: CharacterBody3D = $Player
 @onready var hud: CanvasLayer = $HUD
@@ -73,6 +75,8 @@ func _ready() -> void:
 		call_deferred("_run_attacked_preview")
 	elif "--tiberius-preview" in OS.get_cmdline_user_args():
 		call_deferred("_run_tiberius_preview")
+	else:
+		world.restore_checkpoint(player)
 
 
 func _on_world_state_changed(attacked: bool) -> void:
@@ -396,6 +400,8 @@ func _run_smoke_test() -> void:
 	var menu_opens: bool = get_tree().paused and hud.pause_menu.visible
 	hud.toggle_pause_menu()
 	var menu_closes: bool = not get_tree().paused and not hud.pause_menu.visible
+	var movement_checks := await CAMPAIGN_CHECKS.platform_controls(player)
+	var level_up_resumes := await CAMPAIGN_CHECKS.overlapping_level_ups(hud.level_up_overlay)
 	var level_thresholds_valid := (
 		GameState.experience_target_for_level(1) == 100
 		and GameState.experience_target_for_level(2) == 250
@@ -404,6 +410,8 @@ func _run_smoke_test() -> void:
 	)
 	var audio_state: Dictionary = AudioManager.audio_summary()
 	var result := {
+		"platform_controls": movement_checks,
+		"overlapping_level_ups_resume": level_up_resumes,
 		"project": ProjectSettings.get_setting("application/config/name"),
 		"player_count": player_nodes.size(),
 		"region": world.current_region_name,
@@ -574,6 +582,8 @@ func _run_smoke_test() -> void:
 			and menu_controller_stick
 			and controller_mode_switches
 			and keyboard_mode_switches
+			and level_up_resumes
+			and not movement_checks.values().has(false)
 			and arrow_key_moves_player
 			and left_click_triggers_attack
 			and mouse_attack_deals_damage
@@ -705,10 +715,14 @@ func _read_source_region_count() -> int:
 
 func _run_gameplay_smoke_test() -> void:
 	await get_tree().process_frame
+	var legacy_save_passed := CAMPAIGN_CHECKS.legacy_save_loading()
 	GameState.new_game()
 	GameState.quests["fire_ball_badge"] = "complete"
 	GameState.quest_progress["fire_ball_badge"] = 3
 	GameState.story_flags["fire_ball_badge_earned"] = true
+	GameState.story_flags["fire_ball_badge_pickup_1"] = true
+	GameState.story_flags["tower_fan_stopped"] = true
+	GameState.quest_progress["pete_crossings"] = 2
 	var invalid_save_write := GameState.save_game()
 	GameState.new_game()
 	var invalid_save_load := GameState.load_game()
@@ -719,11 +733,15 @@ func _run_gameplay_smoke_test() -> void:
 		and GameState.get_quest_progress(&"fire_ball_badge") == 0
 		and GameState.get_school_badge_count() == 0
 		and not GameState.get_story_flag(&"fire_ball_badge_earned")
+		and not GameState.get_story_flag(&"fire_ball_badge_pickup_1")
+		and not GameState.get_story_flag(&"tower_fan_stopped")
+		and GameState.get_quest_progress(&"pete_crossings") == 0
 	)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	var interactables := get_tree().get_nodes_in_group("interactable")
 	var enemies := get_tree().get_nodes_in_group("enemy")
-	var passed := invalid_save_repaired and not interactables.is_empty() and not enemies.is_empty()
+	var passed := legacy_save_passed and invalid_save_repaired and not interactables.is_empty() and not enemies.is_empty()
 	var premature_badge_blocked := false
 	if passed:
 		world._spawn_badge_challenge(&"fire_ball_badge")
@@ -746,7 +764,9 @@ func _run_gameplay_smoke_test() -> void:
 		passed = GameState.get_quest_state(&"help_lep") == "active"
 	if passed:
 		enemies[0].take_damage(1000)
-		passed = GameState.get_story_flag(&"first_shade_defeated")
+		var rewarded_gold := int(GameState.player.gold)
+		var second_hit: int = enemies[0].take_damage(1000)
+		passed = GameState.get_story_flag(&"first_shade_defeated") and second_hit == 0 and GameState.player.gold == rewarded_gold
 	if passed:
 		interactables[0].interact(player)
 		passed = (
@@ -773,6 +793,7 @@ func _run_gameplay_smoke_test() -> void:
 			and _school_barrier_probe().is_empty()
 		)
 	var instructor: Node
+	var trial_run := preload("res://tests/school_playthrough.gd").new(player, world)
 	var rats_spawned := 0
 	var rats_defeated := 0
 	if passed:
@@ -790,36 +811,23 @@ func _run_gameplay_smoke_test() -> void:
 		for candidate in get_tree().get_nodes_in_group("enemy"):
 			if candidate.get("enemy_id") == &"school_rat":
 				rats_spawned += 1
-				candidate.take_damage(1000)
-				rats_defeated += 1
+		GameState.purchase_or_equip_weapon(&"basic_sword")
+		passed = await trial_run.fight(&"rat_badge")
+		rats_defeated = GameState.get_quest_progress(&"rat_badge")
 		passed = (
-			rats_defeated == 7
+			passed and rats_defeated == 7
 			and GameState.get_quest_progress(&"rat_badge") == 7
 			and GameState.get_quest_state(&"rat_badge") == "complete"
 			and GameState.get_story_flag(&"rat_badge_earned")
 			and int(GameState.player.get("experience", 0)) == 225
 		)
+	var school_resume_passed := false
 	if passed:
-		for station in get_tree().get_nodes_in_group("badge_station"):
-			station.interact(player)
-		for stage_flag in world.CLOUD_WHEEL_STAGE_FLAGS:
-			for stage in get_tree().get_nodes_in_group("cloud_wheel_stage"):
-				if stage.get("stage_flag") != stage_flag:
-					continue
-				if stage.has_method("interact"):
-					stage.interact(player)
-				elif stage.has_method("_on_body_entered"):
-					stage._on_body_entered(player)
-				break
-		for token in get_tree().get_nodes_in_group("challenge_target"):
-			token._on_body_entered(player)
-		for candidate in get_tree().get_nodes_in_group("enemy"):
-			if candidate.get("enemy_id") in [&"monster_badge", &"cave_badge"]:
-				candidate.take_damage(1000)
-		passed = (
-			GameState.get_school_badge_count() == 8
-			and int(GameState.player.get("experience", 0)) == 750
-		)
+		school_resume_passed = await CAMPAIGN_CHECKS.school_checkpoint(player, world, hud)
+		passed = school_resume_passed
+	if passed:
+		passed = await trial_run.play()
+		passed = passed and GameState.get_school_badge_count() == 8 and GameState.player.experience == 750
 	var final_door: Node
 	if passed:
 		for candidate in get_tree().get_nodes_in_group("interactable"):
@@ -838,9 +846,11 @@ func _run_gameplay_smoke_test() -> void:
 				break
 		passed = is_instance_valid(kade)
 	if passed:
-		kade.take_damage(1000)
+		player.global_position = world.authored_to_world(Vector3(0, 0.5, -209))
+		player.velocity = Vector3.ZERO
+		passed = await trial_run.fight(&"wings_final")
 		passed = (
-			GameState.get_story_flag(&"has_wings")
+			passed and GameState.get_story_flag(&"has_wings")
 			and GameState.get_quest_state(&"wings_final") == "complete"
 			and int(GameState.player.get("experience", 0)) == 1000
 			and player.wings.show_wings
@@ -942,6 +952,18 @@ func _run_gameplay_smoke_test() -> void:
 				and GameState.get_quest_state(&"find_tiberius_key") == "complete"
 				and GameState.get_quest_state(&"unlock_tiberius_door") == "active"
 			)
+	var palace_resume_passed := false
+	if passed and GameState.save_game() == OK:
+		await world._leave_tiberius_region()
+		if GameState.load_game() == OK:
+			world.restore_checkpoint(player)
+			palace_resume_passed = (
+				GameState.checkpoint_id == "tiberius" and world.current_region_name == "Tiberius's Lair"
+				and player.global_position.is_equal_approx(world.authored_to_world(world.TIBERIUS_ENTRY))
+				and GameState.TIBERIUS_KEY_ITEM in GameState.player.inventory
+				and hud.objective_label.text == "UNLOCK THE PALACE"
+			)
+	passed = passed and palace_resume_passed
 	if passed:
 		var palace_door: Node
 		for candidate in get_tree().get_nodes_in_group("interactable"):
@@ -1023,7 +1045,6 @@ func _run_gameplay_smoke_test() -> void:
 			and int(GameState.player.get("level", 0)) == 7
 		)
 		passed = persistence_passed
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(GameState.SAVE_PATH))
 	var audio_state: Dictionary = AudioManager.audio_summary()
 	passed = passed and bool(audio_state.get("all_assets_loaded", false))
 	passed = passed and int(audio_state.get("sfx_play_count", 0)) > 0
@@ -1032,6 +1053,9 @@ func _run_gameplay_smoke_test() -> void:
 		JSON.stringify(
 			{
 				"passed": passed,
+				"legacy_save_loading": legacy_save_passed,
+				"school_resume": school_resume_passed,
+				"palace_resume": palace_resume_passed,
 				"invalid_save_repaired": invalid_save_repaired,
 				"premature_badge_blocked": premature_badge_blocked,
 				"quest": GameState.get_quest_state(&"rat_badge"),

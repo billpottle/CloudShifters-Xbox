@@ -31,8 +31,6 @@ func interact(_player: Node) -> void:
 		challenge_requested.emit(badge_id)
 		message_requested.emit("%s: %s" % [station_name, instruction])
 	elif state == "active":
-		var target := int(GameState.SCHOOL_BADGE_TARGETS.get(String(badge_id), 1))
-		var remaining := maxi(0, target - GameState.get_quest_progress(badge_id))
-		message_requested.emit("%s: %d objectives remain." % [station_name, remaining])
+		message_requested.emit("%s: %s" % [station_name, instruction])
 	else:
 		message_requested.emit("%s: Badge earned. Keep going!" % station_name)

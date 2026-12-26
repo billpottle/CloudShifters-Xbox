@@ -48,7 +48,7 @@ func _physics_process(delta: float) -> void:
 	elif flat_distance <= attack_range:
 		velocity.x = 0
 		velocity.z = 0
-		if attack_cooldown <= 0.0 and player.has_method("take_damage"):
+		if offset.length() <= attack_range and attack_cooldown <= 0.0 and player.has_method("take_damage"):
 			var visual := get_node_or_null("Visual")
 			if visual != null and visual.has_method("play_attack"):
 				visual.play_attack()
@@ -61,13 +61,15 @@ func _physics_process(delta: float) -> void:
 	_update_visual_movement()
 
 
-func take_damage(amount: int) -> void:
-	if amount > 0 and health > 0:
-		var pitch_variation := float(abs(String(enemy_id).hash()) % 7) * 0.012
-		AudioManager.play_sfx("enemy_hit", 0.96 + pitch_variation)
-		if is_instance_valid(creature_visual) and creature_visual.has_method("play_hit"):
-			creature_visual.play_hit()
-	health = maxi(0, health - maxi(amount, 0))
+func take_damage(amount: int) -> int:
+	if amount <= 0 or health <= 0 or is_queued_for_deletion():
+		return 0
+	var dealt := mini(amount, health)
+	health -= dealt
+	var pitch_variation := float(abs(String(enemy_id).hash()) % 7) * 0.012
+	AudioManager.play_sfx("enemy_hit", 0.96 + pitch_variation)
+	if is_instance_valid(creature_visual) and creature_visual.has_method("play_hit"):
+		creature_visual.play_hit()
 	_update_health_label()
 	if health <= 0:
 		if not defeated_flag.is_empty():
@@ -83,6 +85,7 @@ func take_damage(amount: int) -> void:
 		if not defeat_message.is_empty():
 			message_requested.emit(defeat_message)
 		queue_free()
+	return dealt
 
 
 func _update_health_label() -> void:

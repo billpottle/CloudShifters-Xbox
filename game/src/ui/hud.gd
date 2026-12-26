@@ -332,6 +332,7 @@ func set_world_state(attacked: bool) -> void:
 func set_region(region_name: String) -> void:
 	if is_instance_valid(minimap):
 		minimap.set_region(region_name)
+	_update_quest(&"", "")
 
 
 func _on_story_flag_changed(_flag_name: StringName, _value: bool) -> void:
@@ -495,15 +496,19 @@ func _refresh_status() -> void:
 
 func _update_quest(_quest_id: StringName, _state: String) -> void:
 	_refresh_status()
-	if GameState.get_story_flag(&"tiberius_region_entered"):
+	var region := str(bound_world.current_region_name) if is_instance_valid(bound_world) else "Glade"
+	if region == "Tiberius's Lair":
 		if GameState.get_story_flag(&"campaign_complete"):
-			objective_label.text = "THE GLADE IS SAFE"
+			objective_label.text = "RETURN TO GLADE"
 		elif GameState.get_quest_state(&"defeat_tiberius") == "active":
 			objective_label.text = "DEFEAT TIBERIUS"
 		elif GameState.get_quest_state(&"unlock_tiberius_door") == "active":
 			objective_label.text = "UNLOCK THE PALACE"
 		else:
 			objective_label.text = "FIND TIBERIUS'S KEY"
+		return
+	if GameState.get_story_flag(&"campaign_complete"):
+		objective_label.text = "THE GLADE IS SAFE"
 		return
 	var help_state := GameState.get_quest_state(&"help_lep")
 	var road_state := GameState.get_quest_state(&"clear_school_road")
@@ -520,7 +525,7 @@ func _update_quest(_quest_id: StringName, _state: String) -> void:
 	if road_state != "complete":
 		objective_label.text = "DEFEAT GREGOR" if road_state == "active" else "SCHOOL ROAD"
 		return
-	if GameState.get_story_flag(&"glade_attacked"):
+	if GameState.get_story_flag(&"glade_attacked") and region != "Glade High School":
 		if GameState.get_quest_state(&"attacked_return") == "active":
 			objective_label.text = "FIND TAL"
 		elif GameState.get_quest_state(&"village_defense") == "active":
@@ -530,13 +535,25 @@ func _update_quest(_quest_id: StringName, _state: String) -> void:
 		else:
 			objective_label.text = "ENTER TIBERIUS'S PORTAL"
 		return
-	var active_badge := ""
-	for badge_id in GameState.SCHOOL_BADGE_TARGETS:
-		if GameState.get_quest_state(StringName(badge_id)) == "active":
-			active_badge = badge_id
-			break
+	if region != "Glade High School":
+		objective_label.text = "ENTER GLADE HIGH SCHOOL"
+		return
+	var active_badge := GameState.active_school_badge()
 	var badge_count := GameState.get_school_badge_count()
-	if not active_badge.is_empty():
+	if active_badge == "tower_badge":
+		if GameState.get_story_flag(&"tower_fan_stopped"):
+			objective_label.text = "CLAIM THE SUMMIT TROPHY"
+		elif GameState.get_story_flag(&"tower_winding_key"):
+			objective_label.text = "BRAKE THE WINDMILL"
+		else:
+			objective_label.text = "FIND THE WINDING KEY"
+	elif active_badge == "path_badge":
+		var row := GameState.get_quest_progress(&"pete_crossings")
+		objective_label.text = "PETE'S CROSSING %d / 3" % (row + 1) if row < 3 else "DROP TO THE TROPHY"
+	elif active_badge == "cave_badge":
+		var gates := GameState.get_quest_progress(&"cave_badge")
+		objective_label.text = "CAVE GATES OPEN: %d / 2" % gates if gates < 2 else "CLAIM THE CAVE TROPHY"
+	elif not active_badge.is_empty():
 		objective_label.text = "%s: %d / %d" % [
 			_badge_title(active_badge),
 			GameState.get_quest_progress(StringName(active_badge)),
@@ -559,7 +576,7 @@ func _badge_title(badge_id: String) -> String:
 		"wrath_egg_badge": return "CLOUD WHEEL"
 		"monster_badge": return "MONSTERS"
 		"cave_badge": return "CAVE GUARDIANS"
-		"fire_ball_badge": return "FIRE BALLS"
+		"fire_ball_badge": return "HEARTHS CLEARED"
 		"tower_badge": return "TOWER TROPHY"
 		"path_badge": return "PATH TROPHY"
 		_: return "BADGE"

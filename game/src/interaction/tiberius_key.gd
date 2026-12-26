@@ -25,7 +25,7 @@ func interact(_player: Node) -> void:
 	GameState.set_story_flag(&"tiberius_key_found", true)
 	GameState.set_quest_state(&"find_tiberius_key", "complete")
 	GameState.set_quest_state(&"unlock_tiberius_door", "active")
-	GameState.player["inventory"].append("Tiberius's Key")
+	GameState.player["inventory"].append(GameState.TIBERIUS_KEY_ITEM)
 	message_requested.emit("Tiberius's Key found. Reach the palace door without being seen.")
 	_apply_state()
 

@@ -11,6 +11,13 @@ const SOURCE_LAYOUT_ORIGIN := Vector3(30.0, 9.0, 30.0)
 const SOURCE_LAYOUT_SCALE := 1.1
 const WORLD_SPAN_SCALE := 1.8
 const TIBERIUS_ENTRY := Vector3(260, 2.5, 72)
+const REGION_CHECKPOINTS := {
+	"school": Vector3(0, 2.5, -42),
+	"school_road": Vector3(0, 2.5, -29.5),
+	"village_return": Vector3(0, 2.5, 9),
+	"tiberius": TIBERIUS_ENTRY,
+	"glade_portal": Vector3(27, 6.5, 14),
+}
 const TIBERIUS_CHECKPOINT := Vector3(260, 2.5, 47)
 const PROP_FACTORY := preload("res://src/world/prop_factory.gd")
 const TERRAIN_FACTORY := preload("res://src/world/terrain_factory.gd")
@@ -103,6 +110,7 @@ const CLOUD_WHEEL_STAGE_FLAGS: Array[StringName] = [
 
 var current_region_name := "Glade"
 var base_region: Node3D
+var school_courses: Node3D
 var school_region: Node3D
 var school_transition: Area3D
 var attacked_overlay: Node3D
@@ -112,7 +120,6 @@ var school_gate: Node3D
 var school_gate_label: Label3D
 var school_boundary_barrier: StaticBody3D
 var gregor: Node3D
-var school_rats: Array[Node] = []
 var spawned_badge_challenges: Dictionary = {}
 var ins_kade: Node3D
 var attacked_act: Node3D
@@ -220,7 +227,7 @@ func _on_quest_changed(quest_id: StringName, state: String) -> void:
 
 
 func _apply_story_state(attacked: bool) -> void:
-	attacked_overlay.visible = attacked and current_region_name != "Tiberius's Lair"
+	_set_region_enabled(attacked_overlay, attacked and current_region_name != "Tiberius's Lair")
 	ground_material.albedo_color = (
 		Color(0.14, 0.2, 0.1) if attacked else Color(0.58, 0.78, 0.48)
 	)
@@ -1411,7 +1418,6 @@ func _build_school_region() -> void:
 	var school_material := _material(
 		Color(0.68, 0.76, 0.86), "res://assets/textures/castle_stone.png", 0.22
 	)
-	var awning_material := _material(Color(0.08, 0.62, 0.23))
 	terrain_factory.create_path_ribbon(
 		base_region,
 		"SchoolApproach",
@@ -1444,7 +1450,7 @@ func _build_school_region() -> void:
 	prop_factory.create_school_wing(
 		base_region, "SchoolEastWing", _world_position(Vector3(17, 0, -60)), -1.0
 	)
-	_create_box(base_region, "GreenAwning", Vector3(0, 2.4, -43), Vector3(8, 0.35, 4), awning_material, false)
+	prop_factory.create_instructor_canopy(base_region, "GreenAwning", _world_position(Vector3(0, 0, -43)))
 	_create_label(base_region, "RAT BADGE", Vector3(0, 4.0, -43), Color(0.55, 1.0, 0.58))
 	for index in range(8):
 		var side := -1.0 if index % 2 == 0 else 1.0
@@ -1478,6 +1484,9 @@ func _build_school_region() -> void:
 	if GameState.get_quest_state(&"rat_badge") == "active":
 		_spawn_school_rats()
 	_build_school_challenge_districts()
+	school_courses = preload("res://src/world/school_courses.gd").new()
+	school_region.add_child(school_courses)
+	school_courses.build(self)
 	_build_remaining_badge_stations()
 	_build_final_school_challenge()
 
@@ -1562,7 +1571,7 @@ func _build_school_challenge_districts() -> void:
 	var sand := _material(
 		Color(0.7, 0.57, 0.44), "res://assets/textures/glade_path.png", 0.09
 	)
-	var cloud := _material(Color(0.76, 0.86, 0.96))
+	var cloud := _material(Color(0.44, 0.60, 0.72), "res://assets/textures/cloud_terrain_painted_v1.png", 0.18)
 	for ridge in [
 		["WestCampusRidgeA", Vector3(-78, 0, -77), Vector2(18, 32), 3.4, 3.1],
 		["EastCampusRidgeA", Vector3(78, 0, -76), Vector2(18, 31), 3.1, 3.8],
@@ -1640,7 +1649,7 @@ func _build_school_challenge_districts() -> void:
 		prop_factory.create_lamp(
 			base_region,
 			"FireCourtLamp_%02d" % index,
-			_world_position(Vector3(-20 + float(index) * 8, 0, -193)),
+			_world_position(Vector3(-8.2 if index % 2 == 0 else 8.2, 0, -183.5 - float(index / 2) * 5.2)),
 			1.15
 		)
 	for index in range(12):
@@ -1662,8 +1671,8 @@ func _build_school_challenge_districts() -> void:
 		prop_factory.create_stone_arch(
 			base_region,
 			"AcademyMilestoneArch_%02d" % index,
-			_world_position(Vector3(0, 0, -104.0 - float(index) * 42.0)),
-			1.52
+			_world_position(Vector3(0, 0, [-104.0, -146.0, -197.0][index])),
+			1.0 if index == 2 else 1.52
 		)
 	for index in range(14):
 		var back_side := -1.0 if index % 2 == 0 else 1.0
@@ -1724,6 +1733,8 @@ func _build_cloud_wheel_puzzle() -> void:
 		[Vector3(32.0, 7.55, -91.5), 0.68],
 		[Vector3(34.0, 6.65, -89.0), 0.72],
 		[Vector3(34.0, 6.65, -85.2), 1.1],
+		# Lower crossing between the two outer spokes, clear of the upper gate.
+		[Vector3(34.0, 3.05, -92.3), 1.05],
 	]
 	for index in range(platform_definitions.size()):
 		var definition: Array = platform_definitions[index]
@@ -2073,25 +2084,17 @@ func _build_school_perimeter_landmarks() -> void:
 
 func _build_remaining_badge_stations() -> void:
 	var definitions := {
-		"acorn_badge": ["Acorn Instructor", "Collect all 9 red acorns. Watch out for the shooters."],
+		"acorn_badge": ["Acorn Instructor", "Gather nine red acorns. An amber stripe warns where the next seed will fly. Cross between shots or jump it."],
 		"wrath_egg_badge": ["Wheel Keeper", "Solve the Cloud Wheel: recover two keys, trigger their switches, climb the upper ring, and unlock the Wheel Heart."],
-		"monster_badge": ["Battle Instructor", "Battle your way to the trophy at the end."],
-		"cave_badge": ["Cave Instructor", "Find the cave and fight your way through to the trophy."],
-		"tower_badge": ["Tower Instructor", "Find your way to the trophy at the very top."],
-		"path_badge": ["Pete", "Solve the path above to find the trophy below. Remember: Pete tells two lies."],
-		"fire_ball_badge": ["Fire Ball Instructor", "Move the three balls to the lower fires. Match colors."],
+		"monster_badge": ["Battle Instructor", "Win three rounds. Start with the boars, then watch for stormbirds. The champion enters alone."],
+		"cave_badge": ["Cave Instructor", "Follow the blue crystals. Each guardian opens a stone gate. Take the trophy in the last chamber."],
+		"tower_badge": ["Tower Instructor", "Climb the clouds around the mill. Find the winding key, brake the fan, then claim the summit trophy to restore your health."],
+		"path_badge": ["Pete", "Face down the terraces. On each one I tell two lies and one truth. Choose the only seal that makes exactly one claim true."],
+		"fire_ball_badge": ["Fire Ball Instructor", "Stand behind a ball, aim its stripe at the hearth with the same crest, then interact to kick. Missed shots return to the tee."],
 	}
-	var awning_material := _material(Color(0.06, 0.5, 0.18))
 	for badge_id in definitions:
 		var center: Vector3 = BADGE_CENTERS[badge_id]
-		_create_box(
-			base_region,
-			"%s_Awning" % badge_id,
-			center + Vector3(0, 2.35, 0),
-			Vector3(6, 0.3, 3.5),
-			awning_material,
-			false
-		)
+		prop_factory.create_instructor_canopy(base_region, "%s_Awning" % badge_id, _world_position(center))
 		var station = BADGE_STATION_SCENE.instantiate()
 		station.badge_id = StringName(badge_id)
 		station.station_name = definitions[badge_id][0]
@@ -2102,26 +2105,6 @@ func _build_remaining_badge_stations() -> void:
 		_school_content_parent().add_child(station)
 		if GameState.get_quest_state(StringName(badge_id)) == "active":
 			_spawn_badge_challenge(StringName(badge_id))
-	_build_traversal_proxies()
-
-
-func _build_traversal_proxies() -> void:
-	var tower_center: Vector3 = BADGE_CENTERS["tower_badge"]
-	var path_center: Vector3 = BADGE_CENTERS["path_badge"]
-	for index in range(5):
-		prop_factory.create_cloud(
-			base_region,
-			"TowerStep_%02d" % index,
-			_world_position(tower_center + Vector3(-8 + index * 3.0, 0.5 + index * 1.25, -10)),
-			0.72
-		)
-	for index in range(6):
-		prop_factory.create_cloud(
-			base_region,
-			"PathTile_%02d" % index,
-			_world_position(path_center + Vector3(-8 + index * 3.2, 0.35 + (index % 2) * 0.7, -8 - index * 2.0)),
-			0.58
-		)
 
 
 func _build_final_school_challenge() -> void:
@@ -2178,17 +2161,12 @@ func _return_to_attacked_glade() -> void:
 			player_node, "THE GLADE", "Following the return current"
 		)
 	_release_school_region()
-	_set_tiberius_atmosphere(false)
 	GameState.set_story_flag(&"glade_attacked", true)
 	if GameState.get_quest_state(&"attacked_return") == "locked":
 		GameState.set_quest_state(&"attacked_return", "active")
 	_ensure_attacked_act()
-	current_region_name = "Glade Attacked"
-	region_changed.emit(current_region_name)
 	if is_instance_valid(player_node):
-		player_node.global_position = _world_position(Vector3(0, 2.5, 9))
-		if player_node.has_method("set_checkpoint"):
-			player_node.set_checkpoint(_world_position(Vector3(0, 2.5, 9)))
+		_arrive_at_checkpoint(player_node, "village_return")
 		await _finish_region_stream(player_node, loading_started)
 	message_requested.emit("It's not a moment too soon. Tiberius has attacked the village!")
 
@@ -2573,17 +2551,10 @@ func _enter_tiberius_region() -> void:
 	)
 	if is_instance_valid(school_region):
 		_release_school_region()
-	_build_tiberius_region()
 	GameState.set_story_flag(&"tiberius_region_entered", true)
 	if GameState.get_quest_state(&"find_tiberius_key") == "locked":
 		GameState.set_quest_state(&"find_tiberius_key", "active")
-	current_region_name = "Tiberius's Lair"
-	_set_tiberius_atmosphere(true)
-	_set_glade_runtime_visible(false)
-	region_changed.emit(current_region_name)
-	player_node.global_position = _world_position(TIBERIUS_ENTRY)
-	if player_node.has_method("set_checkpoint"):
-		player_node.set_checkpoint(_world_position(TIBERIUS_ENTRY))
+	_arrive_at_checkpoint(player_node, "tiberius")
 	await _finish_region_stream(player_node, loading_started)
 	message_requested.emit("Grab the hidden key before the sentry eyes can catch a glimpse.")
 
@@ -2599,13 +2570,7 @@ func _leave_tiberius_region() -> void:
 		player_node, "THE GLADE", "Riding the cloud current home"
 	)
 	_release_tiberius_region()
-	_set_glade_runtime_visible(true)
-	_set_tiberius_atmosphere(false)
-	current_region_name = "Glade Attacked" if GameState.get_story_flag(&"glade_attacked") else "Glade"
-	player_node.global_position = _world_position(Vector3(27, 6.5, 14))
-	if player_node.has_method("set_checkpoint"):
-		player_node.set_checkpoint(player_node.global_position)
-	region_changed.emit(current_region_name)
+	_arrive_at_checkpoint(player_node, "glade_portal")
 	await _finish_region_stream(player_node, loading_started)
 
 
@@ -2618,14 +2583,50 @@ func _release_tiberius_region() -> void:
 
 
 func _set_glade_runtime_visible(enabled: bool) -> void:
-	if is_instance_valid(base_region):
-		base_region.visible = enabled
-	if is_instance_valid(attacked_overlay):
-		attacked_overlay.visible = enabled and GameState.get_story_flag(&"glade_attacked")
+	_set_region_enabled(base_region, enabled)
+	_set_region_enabled(attacked_overlay, enabled and GameState.get_story_flag(&"glade_attacked"))
 	if is_instance_valid(attacked_act):
-		attacked_act.visible = enabled
+		_set_region_enabled(attacked_act, enabled)
 	if is_instance_valid(recovered_layout) and not enabled:
 		recovered_layout.visible = false
+
+
+func _set_region_enabled(region: Node3D, enabled: bool) -> void:
+	region.visible = enabled
+	region.process_mode = Node.PROCESS_MODE_INHERIT if enabled else Node.PROCESS_MODE_DISABLED
+
+
+func restore_checkpoint(body: Node3D) -> void:
+	var id := GameState.checkpoint_id
+	if id not in REGION_CHECKPOINTS:
+		GameState.checkpoint_id = "village"
+		return
+	if id in ["school", "school_road"] and not GameState.get_story_flag(&"gregor_defeated"):
+		GameState.checkpoint_id = "village"
+		return
+	if id in ["tiberius", "glade_portal"] and not GameState.get_story_flag(&"cypher_defeated"):
+		GameState.checkpoint_id = "village"
+		return
+	_arrive_at_checkpoint(body, id)
+
+
+func _arrive_at_checkpoint(body: Node3D, id: String) -> void:
+	match id:
+		"school":
+			_construct_school_region()
+			current_region_name = "Glade High School"
+		"tiberius":
+			_build_tiberius_region()
+			current_region_name = "Tiberius's Lair"
+		_:
+			current_region_name = "Glade Attacked" if GameState.get_story_flag(&"glade_attacked") else "Glade"
+	_set_tiberius_atmosphere(id == "tiberius")
+	_set_glade_runtime_visible(id != "tiberius")
+	body.global_position = _world_position(REGION_CHECKPOINTS[id])
+	if body.has_method("set_checkpoint"):
+		body.set_checkpoint(body.global_position)
+	GameState.checkpoint_id = id
+	region_changed.emit(current_region_name)
 
 
 func _begin_region_stream(body: Node3D, region_title: String, detail: String) -> int:
@@ -2766,59 +2767,49 @@ func _spawn_badge_challenge(badge_id: StringName) -> void:
 			wheel_progress += int(GameState.get_story_flag(flag))
 		GameState.set_quest_progress(badge_id, wheel_progress)
 		_update_cloud_wheel_gates()
-		message_requested.emit(
-			"The Cloud Wheel awakens. First, jump the outer ring and recover the Gale Key."
-		)
-		return
-	var target := int(GameState.SCHOOL_BADGE_TARGETS.get(key, 1))
-	var remaining := maxi(0, target - GameState.get_quest_progress(badge_id))
-	var center: Vector3 = BADGE_CENTERS[key]
-	if key == "monster_badge" or key == "cave_badge":
-		for index in range(remaining):
-			var enemy = ENEMY_SCENE.instantiate()
-			enemy.enemy_id = badge_id
-			enemy.defeated_flag = &""
-			enemy.defeat_message = ""
-			enemy.max_health = 68 if key == "monster_badge" else 100
-			enemy.position = _world_position(
-				center + Vector3((index % 3 - 1) * 2.5, 0, -5 - (index / 3) * 3)
+		if wheel_progress == 0:
+			message_requested.emit(
+				"The Cloud Wheel awakens. First, jump the outer ring and recover the Gale Key."
 			)
-			enemy.defeated.connect(_on_badge_enemy_defeated)
-			_school_content_parent().add_child(enemy)
-	else:
-		for index in range(remaining):
-			var token = CHALLENGE_TOKEN_SCENE.instantiate()
-			token.badge_id = badge_id
-			token.token_name = _badge_token_name(key)
-			token.position = _world_position(_badge_token_position(key, center, index))
-			token.collected.connect(_on_badge_token_collected)
-			_school_content_parent().add_child(token)
+		return
+	match key:
+		"tower_badge":
+			school_courses.start_tower()
+		"path_badge":
+			school_courses.start_path()
+		"fire_ball_badge":
+			school_courses.start_fire()
+		"monster_badge":
+			school_courses.spawn_arena_wave()
+		"cave_badge":
+			school_courses.start_cave_chamber()
+		"acorn_badge":
+			_spawn_acorn_grove()
 
 
-func _badge_token_name(badge_id: String) -> String:
-	match badge_id:
-		"acorn_badge": return "Red Acorn"
-		"wrath_egg_badge": return "Cloud Wheel Stage"
-		"fire_ball_badge": return "Fire Ball"
-		_: return "Purple Trophy"
-
-
-func _badge_token_position(badge_id: String, center: Vector3, index: int) -> Vector3:
-	if badge_id == "tower_badge":
-		return center + Vector3(5.0, 6.2, -10)
-	if badge_id == "path_badge":
-		return center + Vector3(9.0, 2.4, -18)
-	var angle := float(index) * 2.39996
-	var radius := 4.0 + float(index % 3) * 1.8
-	return center + Vector3(cos(angle) * radius, 0.65, sin(angle) * radius - 5.0)
-
-
-func _on_badge_token_collected(badge_id: StringName) -> void:
-	_advance_school_badge(badge_id)
-
-
-func _on_badge_enemy_defeated(enemy_id: StringName) -> void:
-	_advance_school_badge(enemy_id)
+func _spawn_acorn_grove() -> void:
+	var center: Vector3 = BADGE_CENTERS["acorn_badge"]
+	var remaining := 9 - GameState.get_quest_progress(&"acorn_badge")
+	for row in range(3):
+		var z := -4.0 - row * 4.0
+		var side := 1 if row % 2 == 0 else -1
+		var shooter := preload("res://src/interaction/orchard_slinger.gd").new()
+		shooter.position = _glade_grounded_position(center + Vector3(-side * 5.6, 0, z))
+		shooter.rotation.y = 0 if side == 1 else PI
+		shooter.build(prop_factory, row * 0.7)
+		school_region.add_child(shooter)
+		for col in range(3):
+			var flag := StringName("acorn_badge_pickup_%d" % (row * 3 + col))
+			if remaining <= 0 or GameState.get_story_flag(flag):
+				continue
+			remaining -= 1
+			var token := CHALLENGE_TOKEN_SCENE.instantiate()
+			token.collected_flag = flag
+			token.badge_id = &"acorn_badge"
+			token.token_name = "Red Acorn"
+			token.position = _glade_grounded_position(center + Vector3((col - 1) * 3.6, 0.68, z))
+			token.collected.connect(_advance_school_badge)
+			school_region.add_child(token)
 
 
 func _advance_school_badge(badge_id: StringName) -> void:
@@ -2834,12 +2825,19 @@ func _advance_school_badge(badge_id: StringName) -> void:
 		GameState.set_story_flag(StringName("%s_earned" % badge_id), true)
 		GameState.set_quest_state(badge_id, "complete")
 		GameState.add_gold(25)
+		if badge_id == &"tower_badge":
+			GameState.set_player_health(int(GameState.player.max_health))
 		GameState.add_experience(75)
 		message_requested.emit(
 			"Badge earned! TROPHIES ACTIVATED: %d / 8" % GameState.get_school_badge_count()
 		)
+	elif badge_id == &"monster_badge" and progress in [2, 4]:
+		school_courses.spawn_arena_wave()
+	elif badge_id == &"cave_badge":
+		school_courses.start_cave_chamber()
+		message_requested.emit("The stone gate opens. " + ("Take the trophy beyond it." if progress == 2 else "Follow the crystals to the next guardian."))
 	else:
-		message_requested.emit("%s: %d / %d" % [_badge_token_name(String(badge_id)), progress, target])
+		message_requested.emit("%s: %d / %d" % [{"acorn_badge": "Acorns", "monster_badge": "Arena wins", "fire_ball_badge": "Hearths cleared"}.get(String(badge_id), "Progress"), progress, target])
 
 
 func _on_school_region_entered(body: Node3D) -> void:
@@ -2855,13 +2853,7 @@ func _on_school_region_entered(body: Node3D) -> void:
 	var loading_started := await _begin_region_stream(
 		body, "GLADE HIGH SCHOOL", "Opening the academy gates"
 	)
-	_construct_school_region()
-	body.global_position = _world_position(Vector3(0, 2.5, -42))
-	_set_tiberius_atmosphere(false)
-	current_region_name = "Glade High School"
-	if body.has_method("set_checkpoint"):
-		body.set_checkpoint(body.global_position)
-	region_changed.emit(current_region_name)
+	_arrive_at_checkpoint(body, "school")
 	await _finish_region_stream(body, loading_started)
 	message_requested.emit(
 		"Welcome to Glade High School. Earn 8 badges, then enter the big green door to earn your wings."
@@ -2887,11 +2879,7 @@ func _leave_school_region(body: Node3D) -> void:
 		body, "THE GLADE", "Closing the academy grounds"
 	)
 	_release_school_region()
-	body.global_position = _world_position(Vector3(0, 2.5, -29.5))
-	current_region_name = "Glade Attacked" if GameState.get_story_flag(&"glade_attacked") else "Glade"
-	if body.has_method("set_checkpoint"):
-		body.set_checkpoint(body.global_position)
-	region_changed.emit(current_region_name)
+	_arrive_at_checkpoint(body, "school_road")
 	await _finish_region_stream(body, loading_started)
 
 
@@ -2899,7 +2887,6 @@ func _release_school_region() -> void:
 	if is_instance_valid(school_region):
 		school_region.queue_free()
 	school_region = null
-	school_rats.clear()
 	spawned_badge_challenges.clear()
 	ins_kade = null
 	cloud_wheel_visual = null
@@ -2914,12 +2901,12 @@ func _school_content_parent() -> Node3D:
 func _spawn_school_rats() -> void:
 	if not is_instance_valid(school_region):
 		return
-	school_rats = school_rats.filter(func(rat: Node) -> bool: return is_instance_valid(rat))
-	if not school_rats.is_empty() or GameState.get_quest_state(&"rat_badge") != "active":
+	if spawned_badge_challenges.has("rat_badge") or GameState.get_quest_state(&"rat_badge") != "active":
 		return
+	spawned_badge_challenges["rat_badge"] = true
 	var positions := [
-		Vector3(-12, 0, -48), Vector3(10, 0, -47), Vector3(-15, 0, -57),
-		Vector3(13, 0, -59), Vector3(-8, 0, -67), Vector3(8, 0, -69),
+		Vector3(-12, 0, -48), Vector3(10, 0, -47), Vector3(-5.5, 0, -57),
+		Vector3(6, 0, -59), Vector3(-8, 0, -67), Vector3(8, 0, -69),
 		Vector3(0, 0, -72),
 	]
 	var remaining := maxi(0, 7 - GameState.get_quest_progress(&"rat_badge"))
@@ -2928,7 +2915,6 @@ func _spawn_school_rats() -> void:
 		rat.position = _world_position(positions[index])
 		rat.defeated.connect(_on_school_enemy_defeated)
 		_school_content_parent().add_child(rat)
-		school_rats.append(rat)
 
 
 func _on_school_enemy_defeated(enemy_id: StringName) -> void:
@@ -3065,7 +3051,12 @@ func _glade_height(local_x: float, local_z: float) -> float:
 	var boundary := maxf(side_boundary, end_boundary)
 	terrain += boundary * (4.0 + rolling * 0.65)
 	var meadow_ripple := sin(authored_x * 0.15) * cos(authored_z * 0.11) * 0.065
-	return terrain + meadow_ripple * (1.0 - lake_basin) * (1.0 - river_channel)
+	terrain += meadow_ripple * (1.0 - lake_basin) * (1.0 - river_channel)
+	# The academy buildings and trial decks share a level foundation. Blend
+	# the resident Glade hillside into it before generating mesh and collision.
+	var campus := smoothstep(36, 52, -authored_z) * (1.0 - smoothstep(240, 258, -authored_z))
+	campus *= 1.0 - smoothstep(55, 69, absf(authored_x))
+	return lerpf(terrain, -0.06, campus)
 
 
 func glade_surface_height(authored_position: Vector3) -> float:

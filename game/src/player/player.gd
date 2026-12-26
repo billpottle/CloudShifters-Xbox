@@ -6,6 +6,9 @@ signal message_requested(message: String)
 signal combat_state_changed(active: bool)
 signal aura_charge_changed(portion: float, charging: bool)
 
+const JUMP_BUFFER_SECONDS := 0.12
+const LEDGE_GRACE_SECONDS := 0.10
+
 @export var move_speed := 8.5
 @export var sprint_multiplier := 1.75
 @export var flight_move_multiplier := 1.45
@@ -55,6 +58,8 @@ var aura_charge_effect: MeshInstance3D
 var equipped_weapon_id: StringName = &"fists"
 var water_contacts: Dictionary = {}
 var swimming := false
+var jump_buffer := 0.0
+var ledge_grace := 0.0
 var water_splash_cooldown := 0.0
 var fall_warning_cooldown := 0.0
 
@@ -145,6 +150,8 @@ func _physics_process(delta: float) -> void:
 	if not recovering_from_defeat:
 		_check_world_fall()
 	if recovering_from_defeat:
+		jump_buffer = 0.0
+		ledge_grace = 0.0
 		_cancel_aura_charge()
 		sprinting = false
 		velocity = Vector3.ZERO
@@ -167,12 +174,7 @@ func _physics_process(delta: float) -> void:
 		velocity.y = move_toward(velocity.y, buoyancy_target, 7.5 * delta)
 	elif not is_on_floor():
 		velocity.y -= gravity * delta
-	if Input.is_action_just_pressed("jump") and swimming:
-		velocity.y = 3.1
-		_spawn_water_splash(water_surface, true)
-	elif Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y = jump_velocity
-		AudioManager.play_sfx("jump", 1.0 + randf_range(-0.035, 0.035))
+	_update_jump(delta, flying, water_surface)
 
 	var input_vector := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	sprinting = (
@@ -187,7 +189,7 @@ func _physics_process(delta: float) -> void:
 	right.y = 0.0
 	forward = forward.normalized()
 	right = right.normalized()
-	var direction := (right * input_vector.x + forward * -input_vector.y).normalized()
+	var direction := right * input_vector.x - forward * input_vector.y
 	var target_speed := move_speed
 	if flying:
 		target_speed *= flight_move_multiplier
@@ -208,6 +210,24 @@ func _physics_process(delta: float) -> void:
 		)
 	move_and_slide()
 	_update_water_splashes(direction, in_water, swimming, water_surface)
+
+
+func _update_jump(delta: float, flying: bool, water_surface: float) -> void:
+	var pressed := Input.is_action_just_pressed("jump")
+	if swimming or (flying and not is_on_floor()):
+		jump_buffer = 0.0
+		ledge_grace = 0.0
+		if pressed and swimming:
+			velocity.y = 3.1
+			_spawn_water_splash(water_surface, true)
+		return
+	jump_buffer = JUMP_BUFFER_SECONDS if pressed else maxf(0.0, jump_buffer - delta)
+	ledge_grace = LEDGE_GRACE_SECONDS if is_on_floor() else maxf(0.0, ledge_grace - delta)
+	if jump_buffer > 0.0 and ledge_grace > 0.0:
+		jump_buffer = 0.0
+		ledge_grace = 0.0
+		velocity.y = jump_velocity
+		AudioManager.play_sfx("jump", 1.0 + randf_range(-0.035, 0.035))
 
 
 func enter_water(
@@ -313,7 +333,7 @@ func _update_interaction_target() -> void:
 	var nearest: Node
 	var nearest_distance := 3.2
 	for candidate in get_tree().get_nodes_in_group("interactable"):
-		if not candidate is Node3D:
+		if not candidate is Node3D or candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
 			continue
 		var distance := global_position.distance_to(candidate.global_position)
 		if distance < nearest_distance:
@@ -343,7 +363,7 @@ func _attack() -> void:
 	var nearest: Node
 	var nearest_distance := effective_range
 	for candidate in get_tree().get_nodes_in_group("enemy"):
-		if not candidate is Node3D:
+		if not candidate is Node3D or candidate.is_queued_for_deletion() or not candidate.is_visible_in_tree():
 			continue
 		var offset: Vector3 = candidate.global_position - global_position
 		var distance := Vector2(offset.x, offset.z).length()
@@ -352,9 +372,14 @@ func _attack() -> void:
 			nearest_distance = distance
 	_spawn_melee_swing(is_instance_valid(nearest), effective_range)
 	if is_instance_valid(nearest) and nearest.has_method("take_damage"):
-		nearest.take_damage(damage)
-		GameState.add_aura(1)
-		message_requested.emit("%s: %d damage  •  Aura +1" % [weapon_name, damage])
+		var dealt: int = nearest.take_damage(damage)
+		if dealt == 0:
+			message_requested.emit("Shielded! Defeat the gins to break the shield.")
+			return
+		var previous_aura := int(GameState.player.aura)
+		var gained := GameState.add_aura(1) - previous_aura
+		var feedback := "%s: %d damage" % [weapon_name, dealt]
+		message_requested.emit(feedback + ("  •  Aura +1" if gained > 0 else ""))
 
 
 func _begin_aura_charge() -> void:
@@ -407,8 +432,8 @@ func _release_aura_burst() -> void:
 			continue
 		var offset: Vector3 = candidate.global_position - global_position
 		if absf(offset.y) <= 3.4 and Vector2(offset.x, offset.z).length() <= radius:
-			candidate.take_damage(damage)
-			hit_count += 1
+			if candidate.take_damage(damage) > 0:
+				hit_count += 1
 	if visuals.has_method("play_aura_burst"):
 		visuals.play_aura_burst()
 	else:
@@ -456,6 +481,8 @@ func take_damage(amount: int) -> void:
 
 func set_checkpoint(position_value: Vector3) -> void:
 	spawn_position = position_value
+	jump_buffer = 0.0
+	ledge_grace = 0.0
 
 
 func combat_summary() -> Dictionary:

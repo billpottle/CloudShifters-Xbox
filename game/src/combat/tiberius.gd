@@ -17,11 +17,11 @@ func _physics_process(delta: float) -> void:
 		summon_gins()
 
 
-func take_damage(amount: int) -> void:
+func take_damage(amount: int) -> int:
 	if invulnerable:
 		AudioManager.play_sfx("locked", 0.72, 0.5)
-		return
-	super.take_damage(amount)
+		return 0
+	return super.take_damage(amount)
 
 
 func summon_gins() -> void:

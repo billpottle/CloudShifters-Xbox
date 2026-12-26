@@ -12,7 +12,7 @@ var growth_label: Label
 var weapon_label: Label
 var prompt_label: RichTextLabel
 var elapsed := 0.0
-var presentation_serial := 0
+var animation: Tween
 var previous_tree_paused := false
 var previous_mouse_mode := Input.MOUSE_MODE_CAPTURED
 var dismissing := false
@@ -28,11 +28,13 @@ func _ready() -> void:
 
 
 func present(new_level: int, health_gain: int, aura_gain: int) -> void:
-	presentation_serial += 1
+	if not visible:
+		previous_tree_paused = get_tree().paused
+		previous_mouse_mode = Input.mouse_mode
+	if animation != null:
+		animation.kill()
 	elapsed = 0.0
 	dismissing = false
-	previous_tree_paused = get_tree().paused
-	previous_mouse_mode = Input.mouse_mode
 	get_tree().paused = true
 	if DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -49,10 +51,10 @@ func present(new_level: int, health_gain: int, aura_gain: int) -> void:
 	modulate = Color(1, 1, 1, 0)
 	scale = Vector2(0.93, 0.93)
 	pivot_offset = size * 0.5
-	var tween := create_tween().set_parallel(true)
-	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tween.tween_property(self, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(self, "scale", Vector2.ONE, 0.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	animation = create_tween().set_parallel(true)
+	animation.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	animation.tween_property(self, "modulate", Color.WHITE, 0.28).set_trans(Tween.TRANS_QUAD)
+	animation.tween_property(self, "scale", Vector2.ONE, 0.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	queue_redraw()
 
 
@@ -60,19 +62,23 @@ func dismiss() -> void:
 	if not visible or dismissing:
 		return
 	dismissing = true
-	presentation_serial += 1
-	var tween := create_tween().set_parallel(true)
-	tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tween.tween_property(self, "modulate", Color(1, 1, 1, 0), 0.18)
-	tween.tween_property(self, "scale", Vector2(1.035, 1.035), 0.18)
-	await tween.finished
+	if animation != null:
+		animation.kill()
+	animation = create_tween().set_parallel(true)
+	animation.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	animation.tween_property(self, "modulate", Color(1, 1, 1, 0), 0.18)
+	animation.tween_property(self, "scale", Vector2(1.035, 1.035), 0.18)
+	animation.chain().tween_callback(_finish_dismissal)
+
+
+func _finish_dismissal() -> void:
 	visible = false
 	dismissing = false
 	modulate = Color.WHITE
 	scale = Vector2.ONE
 	get_tree().paused = previous_tree_paused
-	if DisplayServer.get_name() != "headless" and not previous_tree_paused:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = previous_mouse_mode
 	dismissed.emit()
 
 

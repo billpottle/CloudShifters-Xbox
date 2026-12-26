@@ -5,8 +5,9 @@ signal progression_changed
 signal quest_changed(quest_id: StringName, state: String)
 signal level_increased(new_level: int, health_gain: int, aura_gain: int)
 
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const SAVE_PATH := "user://cloud_shifters_save.json"
+const TIBERIUS_KEY_ITEM := "Tiberius's Key"
 const SCHOOL_BADGE_TARGETS := {
 	"rat_badge": 7,
 	"acorn_badge": 9,
@@ -44,7 +45,7 @@ const WEAPON_CATALOG := {
 	},
 }
 
-var story_flags: Dictionary = {
+const DEFAULT_STORY_FLAGS := {
 	"glade_attacked": false,
 	"first_shade_defeated": false,
 	"gregor_defeated": false,
@@ -64,7 +65,7 @@ var story_flags: Dictionary = {
 	"cloud_wheel_complete": false,
 }
 
-var quests: Dictionary = {
+const DEFAULT_QUESTS := {
 	"help_lep": "not_started",
 	"clear_school_road": "locked",
 	"rat_badge": "locked",
@@ -84,7 +85,7 @@ var quests: Dictionary = {
 	"defeat_tiberius": "locked",
 }
 
-var quest_progress: Dictionary = {
+const DEFAULT_QUEST_PROGRESS := {
 	"rat_badge": 0,
 	"acorn_badge": 0,
 	"wrath_egg_badge": 0,
@@ -96,7 +97,7 @@ var quest_progress: Dictionary = {
 	"village_defense": 0,
 }
 
-var player: Dictionary = {
+const DEFAULT_PLAYER := {
 	"level": 1,
 	"experience": 0,
 	"health": 100,
@@ -110,56 +111,38 @@ var player: Dictionary = {
 }
 
 
+var story_flags: Dictionary = DEFAULT_STORY_FLAGS.duplicate(true)
+var quests: Dictionary = DEFAULT_QUESTS.duplicate(true)
+var quest_progress: Dictionary = DEFAULT_QUEST_PROGRESS.duplicate(true)
+var player: Dictionary = DEFAULT_PLAYER.duplicate(true)
+var checkpoint_id := "village"
+var save_path := SAVE_PATH
+var development_save_dir: DirAccess
+
+
 func _ready() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		load_game()
+	for arg in OS.get_cmdline_user_args():
+		if (
+			arg in ["--smoke-test", "--gameplay-smoke-test", "--streaming-benchmark"]
+			or arg.begins_with("--capture-") or arg.ends_with("-preview")
+		):
+			development_save_dir = DirAccess.create_temp("cloud-shifters")
+			save_path = ""
+			if development_save_dir != null:
+				save_path = development_save_dir.get_current_dir().path_join("campaign.json")
+			return
+	if FileAccess.file_exists(save_path):
+		var error := load_game()
+		if error != OK:
+			push_warning("Could not load the campaign save: %s" % error_string(error))
 
 
 func new_game() -> void:
-	story_flags = {
-		"glade_attacked": false,
-		"first_shade_defeated": false,
-		"gregor_defeated": false,
-		"rat_badge_earned": false,
-		"has_wings": false,
-		"village_defended": false,
-		"cypher_defeated": false,
-		"tiberius_region_entered": false,
-		"tiberius_key_found": false,
-		"tiberius_door_open": false,
-		"tiberius_defeated": false,
-		"campaign_complete": false,
-		"cloud_wheel_gale_key": false,
-		"cloud_wheel_gale_switch": false,
-		"cloud_wheel_storm_key": false,
-		"cloud_wheel_storm_switch": false,
-		"cloud_wheel_complete": false,
-	}
-	quests = {
-		"help_lep": "not_started",
-		"clear_school_road": "locked",
-		"wings_final": "locked",
-		"attacked_return": "locked",
-		"village_defense": "locked",
-		"defeat_cypher": "locked",
-		"find_tiberius_key": "locked",
-		"unlock_tiberius_door": "locked",
-		"defeat_tiberius": "locked",
-	}
-	quest_progress = {"village_defense": 0}
-	_ensure_school_badges()
-	player = {
-		"level": 1,
-		"experience": 0,
-		"health": 100,
-		"max_health": 100,
-		"aura": 10,
-		"max_aura": 10,
-		"gold": 20,
-		"rescues": 0,
-		"inventory": ["fists"],
-		"equipped_weapon": "fists",
-	}
+	story_flags = DEFAULT_STORY_FLAGS.duplicate(true)
+	quests = DEFAULT_QUESTS.duplicate(true)
+	quest_progress = DEFAULT_QUEST_PROGRESS.duplicate(true)
+	player = DEFAULT_PLAYER.duplicate(true)
+	checkpoint_id = "village"
 	for key in story_flags:
 		story_flag_changed.emit(StringName(key), bool(story_flags[key]))
 	progression_changed.emit()
@@ -216,6 +199,13 @@ func set_quest_progress(quest_id: StringName, value: int) -> void:
 	progression_changed.emit()
 
 
+func active_school_badge() -> String:
+	for badge_id in SCHOOL_BADGE_TARGETS:
+		if get_quest_state(StringName(badge_id)) == "active":
+			return badge_id
+	return ""
+
+
 func get_school_badge_count() -> int:
 	if not get_story_flag(&"gregor_defeated"):
 		return 0
@@ -224,12 +214,6 @@ func get_school_badge_count() -> int:
 		if get_quest_state(StringName(badge_id)) == "complete":
 			count += 1
 	return count
-
-
-func _ensure_school_badges() -> void:
-	for badge_id in SCHOOL_BADGE_TARGETS:
-		quests[badge_id] = str(quests.get(badge_id, "locked"))
-		quest_progress[badge_id] = int(quest_progress.get(badge_id, 0))
 
 
 func add_experience(amount: int) -> void:
@@ -381,6 +365,7 @@ func set_player_health(value: int) -> void:
 func to_save_data() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
+		"checkpoint": checkpoint_id,
 		"story_flags": story_flags.duplicate(true),
 		"quests": quests.duplicate(true),
 		"quest_progress": quest_progress.duplicate(true),
@@ -389,63 +374,62 @@ func to_save_data() -> Dictionary:
 
 
 func save_game() -> Error:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if save_path.is_empty():
+		return ERR_CANT_CREATE
+	var pending := "%s.%d.tmp" % [save_path, OS.get_process_id()]
+	var file := FileAccess.open(pending, FileAccess.WRITE)
 	if file == null:
 		return FileAccess.get_open_error()
-	file.store_string(JSON.stringify(to_save_data(), "  "))
-	return OK
+	var stored := file.store_string(JSON.stringify(to_save_data(), "  "))
+	file.flush()
+	var error := file.get_error() if stored else ERR_FILE_CANT_WRITE
+	file.close()
+	if error == OK:
+		error = DirAccess.rename_absolute(pending, save_path)
+	if error != OK:
+		DirAccess.remove_absolute(pending)
+	return error
 
 
 func load_game() -> Error:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if save_path.is_empty() or not FileAccess.file_exists(save_path):
 		return ERR_FILE_NOT_FOUND
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file := FileAccess.open(save_path, FileAccess.READ)
 	if file == null:
 		return FileAccess.get_open_error()
 	var parsed = JSON.parse_string(file.get_as_text())
 	if not parsed is Dictionary:
 		return ERR_PARSE_ERROR
-	var version := int(parsed.get("version", 0))
-	if version < 1 or version > SAVE_VERSION:
+	if typeof(parsed.get("version")) not in [TYPE_INT, TYPE_FLOAT]:
 		return ERR_FILE_UNRECOGNIZED
-	story_flags = parsed.get("story_flags", {}).duplicate(true)
-	story_flags["first_shade_defeated"] = bool(story_flags.get("first_shade_defeated", false))
-	story_flags["gregor_defeated"] = bool(story_flags.get("gregor_defeated", false))
-	story_flags["rat_badge_earned"] = bool(story_flags.get("rat_badge_earned", false))
-	story_flags["has_wings"] = bool(story_flags.get("has_wings", false))
-	story_flags["village_defended"] = bool(story_flags.get("village_defended", false))
-	story_flags["cypher_defeated"] = bool(story_flags.get("cypher_defeated", false))
-	story_flags["tiberius_region_entered"] = bool(
-		story_flags.get("tiberius_region_entered", false)
-	)
-	story_flags["tiberius_key_found"] = bool(story_flags.get("tiberius_key_found", false))
-	story_flags["tiberius_door_open"] = bool(story_flags.get("tiberius_door_open", false))
-	story_flags["tiberius_defeated"] = bool(story_flags.get("tiberius_defeated", false))
-	story_flags["campaign_complete"] = bool(story_flags.get("campaign_complete", false))
-	for cloud_wheel_flag in [
-		"cloud_wheel_gale_key",
-		"cloud_wheel_gale_switch",
-		"cloud_wheel_storm_key",
-		"cloud_wheel_storm_switch",
-		"cloud_wheel_complete",
-	]:
-		story_flags[cloud_wheel_flag] = bool(story_flags.get(cloud_wheel_flag, false))
-	quests = parsed.get(
-		"quests", {"help_lep": "not_started", "clear_school_road": "locked"}
-	).duplicate(true)
-	quests["clear_school_road"] = str(quests.get("clear_school_road", "locked"))
-	quests["wings_final"] = str(quests.get("wings_final", "locked"))
-	quests["attacked_return"] = str(quests.get("attacked_return", "locked"))
-	quests["village_defense"] = str(quests.get("village_defense", "locked"))
-	quests["defeat_cypher"] = str(quests.get("defeat_cypher", "locked"))
-	quests["find_tiberius_key"] = str(quests.get("find_tiberius_key", "locked"))
-	quests["unlock_tiberius_door"] = str(quests.get("unlock_tiberius_door", "locked"))
-	quests["defeat_tiberius"] = str(quests.get("defeat_tiberius", "locked"))
-	quest_progress = parsed.get("quest_progress", {"rat_badge": 0}).duplicate(true)
-	quest_progress["village_defense"] = int(quest_progress.get("village_defense", 0))
-	_ensure_school_badges()
+	var version := int(parsed.version)
+	if version != parsed.version or version < 1 or version > SAVE_VERSION:
+		return ERR_FILE_UNRECOGNIZED
+	for field in ["story_flags", "quests", "quest_progress", "player"]:
+		if not parsed.get(field, {}) is Dictionary:
+			return ERR_INVALID_DATA
+	for flag in parsed.get("story_flags", {}).values():
+		if not flag is bool:
+			return ERR_INVALID_DATA
+	for state in parsed.get("quests", {}).values():
+		if not state is String:
+			return ERR_INVALID_DATA
+	var saved_player: Dictionary = parsed.get("player", {})
+	if not (saved_player.get("inventory", []) is Array and saved_player.get("equipped_weapon", "") is String):
+		return ERR_INVALID_DATA
+	for field in DEFAULT_PLAYER:
+		if typeof(DEFAULT_PLAYER[field]) == TYPE_INT and typeof(saved_player.get(field, 0)) not in [TYPE_INT, TYPE_FLOAT]:
+			return ERR_INVALID_DATA
+	var progress: Dictionary = parsed.get("quest_progress", {})
+	for count in progress.values():
+		if typeof(count) not in [TYPE_INT, TYPE_FLOAT] or count < 0:
+			return ERR_INVALID_DATA
+	story_flags = DEFAULT_STORY_FLAGS.merged(parsed.get("story_flags", {}), true)
+	quests = DEFAULT_QUESTS.merged(parsed.get("quests", {}), true)
+	quest_progress = DEFAULT_QUEST_PROGRESS.merged(progress, true)
 	_enforce_progression_invariants()
-	player = parsed.get("player", {}).duplicate(true)
+	player = saved_player.duplicate(true)
+	checkpoint_id = str(parsed.get("checkpoint", "village"))
 	_normalize_player_progression()
 	progression_changed.emit()
 	for key in story_flags:
@@ -468,6 +452,9 @@ func _normalize_player_progression() -> void:
 		0,
 		new_max_health
 	)
+	if int(player.get("health", 0)) == 0:
+		# Saving during the defeat animation resumes after checkpoint recovery.
+		player["health"] = new_max_health
 	player["max_aura"] = new_max_aura
 	player["aura"] = clampi(
 		int(player.get("aura", new_max_aura)) + new_max_aura - old_max_aura,
@@ -482,9 +469,12 @@ func _normalize_player_progression() -> void:
 	for index in range(inventory.size() - 1, -1, -1):
 		if not WEAPON_CATALOG.has(str(inventory[index])):
 			inventory.remove_at(index)
+	# Version 6 removed quest items when it validated the weapon list.
+	if get_story_flag(&"tiberius_key_found"):
+		inventory.append(TIBERIUS_KEY_ITEM)
 	player["inventory"] = inventory
 	var equipped_weapon := str(player.get("equipped_weapon", "fists"))
-	if not equipped_weapon in inventory:
+	if not WEAPON_CATALOG.has(equipped_weapon) or not equipped_weapon in inventory:
 		equipped_weapon = "fists"
 	player["equipped_weapon"] = equipped_weapon
 
@@ -492,6 +482,11 @@ func _normalize_player_progression() -> void:
 func _enforce_progression_invariants() -> void:
 	if get_story_flag(&"gregor_defeated"):
 		quests["clear_school_road"] = "complete"
+		if get_quest_state(&"tower_badge") == "complete":
+			story_flags["tower_winding_key"] = true
+			story_flags["tower_fan_stopped"] = true
+		if get_quest_state(&"path_badge") == "complete":
+			quest_progress["pete_crossings"] = 3
 		if get_quest_state(&"wrath_egg_badge") == "complete":
 			for flag in [
 				"cloud_wheel_gale_key",
@@ -511,7 +506,12 @@ func _enforce_progression_invariants() -> void:
 		quests[badge_id] = "locked"
 		quest_progress[badge_id] = 0
 		story_flags["%s_earned" % badge_id] = false
+		for slot in range(SCHOOL_BADGE_TARGETS[badge_id]):
+			story_flags.erase("%s_pickup_%d" % [badge_id, slot])
+	quest_progress["pete_crossings"] = 0
 	for flag in [
+		"tower_winding_key",
+		"tower_fan_stopped",
 		"cloud_wheel_gale_key",
 		"cloud_wheel_gale_switch",
 		"cloud_wheel_storm_key",

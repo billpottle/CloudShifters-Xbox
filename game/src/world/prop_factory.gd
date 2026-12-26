@@ -283,6 +283,19 @@ func create_hedge(
 	return root
 
 
+func create_instructor_canopy(parent: Node3D, title: String, at: Vector3) -> void:
+	var root := _root(parent, title, at, 1.0, false)
+	var wood := material("academy_timber", Color("#735138"), WOOD_TEXTURE)
+	var roof := material("academy_cloth", Color("#216b5f"))
+	var trim := material("academy_brass", Color("#bd9b65"))
+	for side in [-1.0, 1.0]:
+		for z in [-1.15, 1.15]:
+			_box(root, Vector3(side * 1.9, 1.8, z), Vector3(0.15, 3.6, 0.15), wood)
+		_box(root, Vector3(side * 1.07, 3.85, 0), Vector3(2.35, 0.16, 3.05), roof, Vector3(0, 0, -side * 0.27))
+		_box(root, Vector3(side * 2.15, 3.50, 0), Vector3(0.11, 0.20, 3.05), trim)
+	_box(root, Vector3(0, 4.19, 0), Vector3(0.18, 0.14, 3.18), trim)
+
+
 func create_stone_arch(
 	parent: Node3D, prop_name: String, position_value: Vector3, scale_value := 1.0
 ) -> Node3D:

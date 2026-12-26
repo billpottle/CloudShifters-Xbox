@@ -321,6 +321,8 @@ func _glade_landmarks() -> Array:
 		_marker(Vector3(-40, 0, 40), "SKYREACH", "place"),
 	]
 	if attacked or region_name.contains("Attacked"):
+		if GameState.get_story_flag(&"campaign_complete"):
+			return landmarks
 		if GameState.get_quest_state(&"attacked_return") == "active":
 			landmarks.append(_marker(Vector3(3, 0, 7), "FIND TAL", "quest", true))
 		elif GameState.get_quest_state(&"village_defense") == "active":
@@ -345,18 +347,19 @@ func _glade_landmarks() -> Array:
 
 func _school_landmarks() -> Array:
 	var landmarks := []
-	var active_badge := ""
+	var active_badge := GameState.active_school_badge()
+	var nearest_station: Dictionary = {}
+	var nearest_distance := INF
 	for badge_id in BADGE_POSITIONS:
-		var state := GameState.get_quest_state(StringName(badge_id))
-		if state == "active":
-			active_badge = badge_id
-		landmarks.append(_marker(
-			BADGE_POSITIONS[badge_id],
-			_badge_label(badge_id),
-			"complete" if state == "complete" else "badge",
-			state == "active"
-		))
+		var complete := GameState.get_quest_state(StringName(badge_id)) == "complete"
+		var station := _marker(BADGE_POSITIONS[badge_id], _badge_label(badge_id), "complete" if complete else "badge")
+		landmarks.append(station)
+		var distance := player.global_position.distance_squared_to(station.position)
+		if not complete and distance < nearest_distance:
+			nearest_distance = distance
+			nearest_station = station
 	if not active_badge.is_empty():
+		landmarks.append(_active_badge_marker(active_badge))
 		return landmarks
 	if GameState.get_quest_state(&"wings_final") == "active":
 		landmarks.append(_marker(Vector3(0, 0, -216), "INS KADE", "danger", true))
@@ -364,9 +367,49 @@ func _school_landmarks() -> Array:
 		landmarks.append(_marker(Vector3(0, 0, -234), "RETURN PORTAL", "portal", true))
 	elif GameState.get_school_badge_count() >= 8:
 		landmarks.append(_marker(Vector3(0, 0, -197), "BIG GREEN DOOR", "quest", true))
-	else:
-		landmarks.append(_marker(Vector3(0, 0, -43), "CHOOSE A BADGE", "school", true))
+	elif not nearest_station.is_empty():
+		nearest_station.primary = true
 	return landmarks
+
+
+func _active_badge_marker(badge_id: String) -> Dictionary:
+	var target := _marker(BADGE_POSITIONS[badge_id], _badge_label(badge_id), "quest", true)
+	if badge_id == "wrath_egg_badge":
+		for stage in get_tree().get_nodes_in_group("cloud_wheel_stage"):
+			if GameState.get_story_flag(stage.stage_flag):
+				continue
+			if not stage.prerequisite_flag.is_empty() and not GameState.get_story_flag(stage.prerequisite_flag):
+				continue
+			target.position = stage.global_position
+			target.label = stage.switch_name if stage is CloudWheelSwitch else stage.item_name
+			break
+		return target
+
+	if badge_id == "path_badge":
+		var clue := get_tree().get_first_node_in_group("pete_clue") as Node3D
+		if clue:
+			target.position = clue.global_position
+			target.label = "Pete's three claims"
+			return target
+	var combat_trial := badge_id in ["rat_badge", "monster_badge"] or (badge_id == "cave_badge" and GameState.get_quest_progress(&"cave_badge") < 2)
+	var enemy_id := "school_rat" if badge_id == "rat_badge" else badge_id
+	var nearest_distance := INF
+	var candidates := get_tree().get_nodes_in_group("enemy" if combat_trial else "challenge_target")
+	if not combat_trial:
+		candidates.append_array(get_tree().get_nodes_in_group("school_waypoint"))
+	for node in candidates:
+		if node.is_queued_for_deletion() or not node.is_visible_in_tree():
+			continue
+		if combat_trial and node.enemy_id != enemy_id:
+			continue
+		if not combat_trial and node.badge_id != badge_id:
+			continue
+		var distance := player.global_position.distance_squared_to(node.global_position)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			target.position = node.global_position
+			target.label = _badge_label(badge_id) if combat_trial else node.token_name
+	return target
 
 
 func _tiberius_landmarks() -> Array:
@@ -381,7 +424,7 @@ func _tiberius_landmarks() -> Array:
 	elif not GameState.get_story_flag(&"tiberius_defeated"):
 		landmarks.append(_marker(Vector3(260, 0, -99), "TIBERIUS", "danger", true))
 	else:
-		target_label = "GLADE RESTORED"
+		landmarks.append(_marker(Vector3(260, 0, 68), "RETURN TO GLADE", "portal", true))
 	return landmarks
 
 

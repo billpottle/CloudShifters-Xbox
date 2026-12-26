@@ -54,10 +54,11 @@ Run the extractor tests:
 python3 -m unittest discover -s tests -v
 ```
 
-Run the Godot smoke test with a Godot 4.7 executable:
+Run the engine checks and the full campaign regression with Godot 4.7. These runs use temporary campaign saves.
 
 ```sh
 godot --headless --path game -- --smoke-test
+godot --headless --fixed-fps 60 --path game -- --gameplay-smoke-test
 ```
 
 Run the lightweight region-streaming benchmark with:
@@ -76,7 +77,11 @@ controller left-stick click to sprint, and `E` to interact. `F`, `J`, left-click
 or controller B performs a regular punch or equipped-weapon strike. Hold `G` or
 controller Y and release to fire a charged Aura Burst; regular hits restore Aura.
 `Space` jumps, `T` previews the attacked Glade state, `R` shows or hides the
-recovered source layout, and `F5` saves.
+recovered source layout, and `F5` saves. On the next launch, Cadin resumes at
+the last region checkpoint, including the academy gate or the entrance to
+Tiberius's territory. Saves from earlier versions resume in the Glade.
+The left stick supports slow walking for precise platform positioning. A jump
+pressed just before landing or just after stepping off a ledge still counts.
 Shimmerbrook is shallow enough to wade across and produces moving splash rings;
 Mist Lake has a shallow shoreline and a deep center where Cadin automatically
 swims and can use Jump to push upward.
@@ -142,8 +147,20 @@ Cloud districts use collision-backed sculpted heightfields with original painted
 cloud art, relics, rocks, mist, and architectural landmarks rather than a row of
 primitive stepping puffs.
 
+At Glade High School, the Acorn Grove's three slingers flash an amber lane
+before firing. The Monster Arena fields three waves, ending with a stormbird
+champion. Two guardians open the stone gates of the Under-Lake Cave, where the
+trophy waits in the last chamber.
+
+Climb the Wind Tower to collect its winding key, stop the mill, and recover
+health at the summit. On Pete's terraces, read the three claims facing away
+from the instructor and choose the seal that makes exactly one claim true.
+At Fire Court, stand behind a ball, aim the stripe at its matching sun, moon,
+or leaf hearth, and interact to kick. Missed shots return to the tee. Solved
+crossings, cleared hearths, and tower milestones carry across saves.
+
 The former open Cloud Maze pickup circle is now a staged Cloud Wheel puzzle.
-Thirty-one cloud platforms form an outer jumping ring and upper climbing spiral;
+Thirty-two cloud platforms form an outer jumping ring and upper climbing spiral;
 the player must recover the Gale and Storm keys, reach their switches, open two
 physical gates, survive falls, and descend into the unlocked Wheel Heart vault.
 
@@ -192,6 +209,8 @@ A circular north-up minimap occupies the lower-right corner. It draws visible
 land silhouettes and shorelines along with nearby roads and water, rotates
 Cadin's center arrow with his heading, shows nearby enemies, clamps distant
 destinations to the map edge, and names the primary quest target below the map.
+At school, the gold marker tracks the nearest remaining target for the badge
+shown on the HUD, or the next key, switch, or heart in the Cloud Wheel sequence.
 Its landmarks and palette switch automatically for Glade, the school districts,
 attacked Glade, and Tiberius's territory.
 

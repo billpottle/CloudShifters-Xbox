@@ -29,7 +29,7 @@ func _process(delta: float) -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
-	if not body.is_in_group("player"):
+	if not body.is_in_group("player") or GameState.get_story_flag(stage_flag):
 		return
 	if GameState.get_quest_state(&"wrath_egg_badge") != "active":
 		message_requested.emit("The Cloud Wheel is dormant. Speak with the Maze Instructor first.")
