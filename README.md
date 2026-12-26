@@ -32,8 +32,29 @@ the final Tiberius encounter.
 
 The remake targets Godot 4.7 with GDScript and the Compatibility renderer so the
 same gameplay can ship as native desktop builds and a web/PWA build. Original
-Project Spark binaries and media remain under the ignored `external assets/`
-directory and are used only as preservation references.
+gameplay footage is tracked with Git LFS. The Project Spark archive and Godot
+installers stay local.
+
+### Original gameplay footage
+
+Use the full commentary playthrough as the primary reference for reconstructing
+the original game. Compare camera movement, routes, encounter timing, and
+challenge rules against the video. The [reference frames](docs/reference_frames/README.md)
+provide timestamps for locating each region.
+
+Install Git LFS before cloning. For an existing checkout, run these commands
+from the repository root to retrieve and verify the MP4.
+
+```sh
+git lfs install
+git lfs pull
+git lfs fsck
+```
+
+The file is `external assets/Cloud Shifters Playthrough with Commentary.mp4`
+(1,289,781,289 bytes). Godot runs directly from `game/project.godot`.
+
+### Source data
 
 Generate the open source-data manifest:
 

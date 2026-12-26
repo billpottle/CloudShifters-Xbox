@@ -1,5 +1,6 @@
 .DS_Store
-external assets/
+/external assets/*
+!/external assets/Cloud Shifters Playthrough with Commentary.mp4
 .godot/
 game/.godot/
 builds/
